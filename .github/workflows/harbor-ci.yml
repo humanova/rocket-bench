@@ -44,7 +44,7 @@ jobs:
         run: |
           version="$(sed -n 's/^ARG RUST_VERSION=//p' harbor/docker/Dockerfile.base)"
           test -n "$version"
-          rustup toolchain install "$version" --profile minimal --no-self-update
+          rustup toolchain install "$version" --profile minimal --component rustfmt --no-self-update
           rustup default "$version"
           rustc --version | grep -F "rustc $version "
 
@@ -55,6 +55,8 @@ jobs:
           python-version: "3.12"
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
 
       - name: Unit and integration tests
         run: cargo test --locked
@@ -74,6 +76,8 @@ jobs:
       - uses: actions/checkout@v7
 
       - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          enable-cache: false
 
       # The build itself fails if the reproducibility shim was not compiled in
       # (build_includes_the_car_order_shim) or an agent-side binary contains verifier strings.
