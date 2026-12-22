@@ -1,0 +1,15 @@
+[package]
+name = "rocket-bench-probed"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Root-owned daemon that serves budgeted probes of a hidden physics world."
+
+[dependencies]
+rocket-bench-protocol = { path = "../protocol" }
+rocket-bench-runtime = { path = "../runtime" }
+rocket-bench-sim = { path = "../sim" }
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true

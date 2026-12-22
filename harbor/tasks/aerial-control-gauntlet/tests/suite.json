@@ -1,0 +1,11 @@
+{
+  "suite_id": "aerial-control-gauntlet",
+  "profile": "standard",
+  "use_standard_gauntlet": true,
+  "min_drill_pass_rate": 0.85,
+  "min_category_rates": {
+    "open_net": 0.8,
+    "goalkeeper": 0.8,
+    "aerial": 0.8
+  }
+}

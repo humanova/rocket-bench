@@ -1,0 +1,10 @@
+{
+  "bot_id": "pro-air-striker",
+  "display_name": "pro-air-striker",
+  "runtime": "quickjs",
+  "entry_path": "dist/bot.js",
+  "source_path": "bot.ts",
+  "author_model": "reference-pro",
+  "provider": "builtin",
+  "summary": "Pro directional air-roll (DAR) fast-aerial & double-tap specialist with early backboard reads, speedflip kickoffs, cancel half-flips, and wavedash recoveries."
+}

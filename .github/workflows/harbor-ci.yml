@@ -1,0 +1,208 @@
+# Everything the Harbor tasks need to prove on linux/amd64, the platform they are graded on.
+#
+#   native-and-lint  unit tests and harbor/verify-local.sh with the runner's own compiler
+#   docker-harbor    the real images: build gates, container isolation, `harbor run` oracle and nop
+#   web-build        the browser viewer
+#
+# The Rust version comes from Dockerfile.base and the Harbor version from verify-local.sh, so this
+# file never has to be bumped with them.
+name: harbor-ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash # adds -eo pipefail
+
+env:
+  CARGO_TERM_COLOR: always
+  HARBOR_TELEMETRY: "0"
+
+jobs:
+  native-and-lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: C++ toolchain for RocketSim
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends binutils build-essential clang cmake pkg-config
+
+      - name: Rust toolchain pinned in Dockerfile.base
+        run: |
+          version="$(sed -n 's/^ARG RUST_VERSION=//p' harbor/docker/Dockerfile.base)"
+          test -n "$version"
+          rustup toolchain install "$version" --profile minimal --no-self-update
+          rustup default "$version"
+          rustc --version | grep -F "rustc $version "
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      - name: Unit and integration tests
+        run: cargo test --locked
+
+      - name: Release build
+        run: cargo build --release --locked
+
+      - name: Verify tasks without Docker (calibration, probe budget, ablations, Harbor lint)
+        run: ./harbor/verify-local.sh
+
+  docker-harbor:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    env:
+      RUNTIME_IMAGE: rocket-bench/runtime:1.1.0
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+
+      # The build itself fails if the reproducibility shim was not compiled in
+      # (build_includes_the_car_order_shim) or an agent-side binary contains verifier strings.
+      # Keep the default docker builder: a docker-container builder cannot see local images, and the
+      # task Dockerfiles copy from this one.
+      - name: Build the runtime image
+        run: |
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = linux/amd64
+          docker build --platform linux/amd64 -f harbor/docker/Dockerfile.base -t "$RUNTIME_IMAGE" .
+
+      - name: Build the four task images
+        run: |
+          for task in harbor/tasks/*/; do
+            docker build --platform linux/amd64 -t "rocket-bench/task-$(basename "$task")" "$task/environment"
+          done
+
+      - name: Container isolation and probe budget
+        run: |
+          fail() { echo "::error::$*"; exit 1; }
+
+          for task in harbor/tasks/*/; do
+            name="$(basename "$task")"
+            box="isolation-$name"
+            echo "=== $name"
+            docker run -d --name "$box" --network none "rocket-bench/task-$name" sleep infinity >/dev/null
+            as_agent() { docker exec -u agent "$box" "$@"; }
+            as_root() { docker exec -u root "$box" "$@"; }
+
+            as_agent rocket-bench simulate --practice open_net >/dev/null || fail "$name: agent CLI does not run"
+            for cmd in "eval-suite --help" "gauntlet --help" "match --profile mystery_alpha"; do
+              # shellcheck disable=SC2086
+              if as_agent rocket-bench $cmd >/dev/null 2>&1; then fail "$name: agent CLI accepts '$cmd'"; fi
+            done
+            for path in /tests /solution; do
+              if as_root test -e "$path"; then fail "$name: $path is baked into the agent image"; fi
+            done
+            [ -f "$task/environment/profile.json" ] || continue
+
+            wait_for_daemon() {
+              for _ in $(seq 100); do
+                if as_agent rocket-bench probe --status >/dev/null 2>&1; then return; fi
+                sleep 0.2
+              done
+              fail "$name: the probe daemon does not answer the agent user"
+            }
+            wait_for_daemon
+
+            # Every command must work for root, so a refusal for `agent` is about permissions.
+            for cmd in \
+              "cat /etc/rocket-bench/profile.json" \
+              "ls /etc/rocket-bench" \
+              "ls /var/lib/rocket-bench" \
+              "cat /var/lib/rocket-bench/probes.count" \
+              "cat /usr/local/sbin/rocket-bench-probed" \
+              "cat /usr/local/sbin/start-probed"; do
+              # shellcheck disable=SC2086
+              as_root $cmd >/dev/null || fail "$name: control failed, root cannot '$cmd'"
+              # shellcheck disable=SC2086
+              if as_agent $cmd >/dev/null 2>&1; then fail "$name: agent user can '$cmd'"; fi
+            done
+            echo "  agent user cannot read the hidden world, the counter or the daemon"
+
+            for i in $(seq 12); do
+              as_agent rocket-bench probe --scenario ball_drop --secs 0.5 --json >/dev/null \
+                || fail "$name: probe $i of 12 was refused"
+            done
+            for when in "" " after a container restart"; do
+              if [ -n "$when" ]; then
+                docker restart -t 1 "$box" >/dev/null
+                wait_for_daemon
+              fi
+              rc=0
+              reply="$(as_agent rocket-bench probe --scenario ball_drop --secs 0.5 --json 2>/dev/null)" || rc=$?
+              [ "$rc" -eq 3 ] || fail "$name: probe 13$when exited $rc, want 3"
+              jq -e '.error.code == "budget_exhausted" and .probes_used == 12 and (has("samples") | not)' \
+                <<<"$reply" >/dev/null || fail "$name: probe 13$when was not refused: $reply"
+              echo "  probe 13 refused$when"
+            done
+          done
+
+      - name: harbor run (oracle = 1.0, nop = 0.0)
+        env:
+          JOBS_DIR: ${{ runner.temp }}/harbor-jobs
+        run: |
+          harbor_version="$(sed -n 's/^HARBOR_VERSION="\(.*\)"$/\1/p' harbor/verify-local.sh)"
+          test -n "$harbor_version"
+          failures=0
+          for task in harbor/tasks/*/; do
+            for expected in oracle:1.0 nop:0.0; do
+              agent="${expected%%:*}"
+              job="$(basename "$task")-$agent"
+              uvx --from "harbor==$harbor_version" harbor run --path "$task" --agent "$agent" \
+                --env docker --jobs-dir "$JOBS_DIR" --job-name "$job" --n-concurrent 1 --yes \
+                || echo "harbor run exited $?"
+              python3 - "$JOBS_DIR/$job" "${expected##*:}" <<'PY' || failures=$((failures + 1))
+          import json, pathlib, sys
+
+          job, want = pathlib.Path(sys.argv[1]), float(sys.argv[2])
+          results = [json.loads(p.read_text()) for p in job.glob("*/result.json")]
+          assert len(results) == 1, f"{job.name}: expected one trial, found {len(results)}"
+          error = results[0].get("exception_info")
+          assert not error, f"{job.name}: {error['exception_type']}: {error['exception_message']}"
+          reward = ((results[0].get("verifier_result") or {}).get("rewards") or {}).get("reward")
+          print(f"{job.name}: reward {reward} (want {want})")
+          sys.exit(reward != want)
+          PY
+            done
+          done
+          [ "$failures" -eq 0 ] || { echo "::error::$failures Harbor job(s) did not get the expected reward"; exit 1; }
+
+      - name: Keep Harbor logs of a failed run
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: harbor-jobs
+          path: ${{ runner.temp }}/harbor-jobs
+          if-no-files-found: ignore
+
+  web-build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+
+      - name: Type-check and build the viewer
+        run: cd web && npm ci && npx tsc --noEmit && npm run build

@@ -1,0 +1,20 @@
+# Build output
+target/
+/web/dist/
+/web/tsconfig.tsbuildinfo
+/sdk/ts/dist/
+/wasm/rocketsim/build_obj*/
+
+# Dependencies (lock files, including Cargo.lock, are committed: the task images build with --locked)
+node_modules/
+eval/node_modules/
+!Cargo.lock
+
+# Local match replays (the curated subset lives in web/public/replays)
+/replays/
+
+# Local pilot results (harbor/run-pilot.sh)
+/pilot-runs/
+
+.env
+.DS_Store

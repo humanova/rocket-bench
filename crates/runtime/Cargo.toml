@@ -1,0 +1,14 @@
+[package]
+name = "rocket-bench-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[dependencies]
+rocket-bench-protocol = { path = "../protocol" }
+anyhow.workspace = true
+thiserror.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+wasmtime = "51"
+rquickjs = "0.15"

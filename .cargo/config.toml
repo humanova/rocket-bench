@@ -1,0 +1,10 @@
+# Build settings for the bundled RocketSim C++ sources. Required for reproducible matches;
+# `rocket-bench-sim` checks at startup that they took effect.
+[env]
+CPLUS_INCLUDE_PATH = { value = "crates/sim/cpp", relative = true }
+# -ffp-contract=off: no fused multiply-add, so arm64 and x86-64 round the same way.
+CXXFLAGS = "-include rocket_bench_car_order.h -ffp-contract=off"
+# rocketsim_rs compiles with -march=native, which would tie an image to the machine that built it.
+# These come later on the command line and win.
+CXXFLAGS_x86_64-unknown-linux-gnu = "-march=x86-64-v2"
+CXXFLAGS_aarch64-unknown-linux-gnu = "-march=armv8-a"

@@ -1,0 +1,10 @@
+{
+  "bot_id": "pro-grand-tactician",
+  "display_name": "pro-grand-tactician",
+  "runtime": "quickjs",
+  "entry_path": "dist/bot.js",
+  "source_path": "bot.ts",
+  "author_model": "reference-pro",
+  "provider": "builtin",
+  "summary": "Grandmaster 3v3 rotation engine with diagonal speedflip kickoffs, wing-to-slot infield passing, fast-aerial top-corner saves, open-corner power-shots, and wavedash recoveries."
+}

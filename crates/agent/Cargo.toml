@@ -1,0 +1,19 @@
+[package]
+name = "rocket-bench-agent"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "Agent-facing CLI: practice simulator, sparring matches and the probe client. Must never depend on rocket-bench-verifier."
+
+[[bin]]
+name = "rocket-bench-agent"
+path = "src/main.rs"
+
+[dependencies]
+rocket-bench-protocol = { path = "../protocol" }
+rocket-bench-runtime = { path = "../runtime" }
+rocket-bench-sim = { path = "../sim" }
+anyhow.workspace = true
+clap.workspace = true
+serde.workspace = true
+serde_json.workspace = true

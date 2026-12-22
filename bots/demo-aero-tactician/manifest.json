@@ -1,0 +1,22 @@
+{
+  "bot_id": "demo-aero-tactician",
+  "display_name": "demo-aero-tactician",
+  "runtime": "quickjs",
+  "entry_path": "dist/bot.js",
+  "source_path": "bot.ts",
+  "author_model": "demo-agent-v2",
+  "provider": "demo",
+  "created_at": "2026-12-12T22:03:18.291Z",
+  "eval_turns": 6,
+  "input_tokens": 20900,
+  "output_tokens": 2485,
+  "estimated_cost_usd": 0,
+  "summary": "3v3 rotation (1st striker, 2nd opposite-wing pass support, 3rd backpost keeper) with predictive 3D aerial boost intercepts and flip power shots.",
+  "gauntlet_score": 40,
+  "gauntlet_categories": {
+    "open_net": 100,
+    "moving_intercept": 20,
+    "goalkeeper": 40,
+    "aerial": 0
+  }
+}

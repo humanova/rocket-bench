@@ -1,0 +1,28 @@
+{
+  "suite_id": "squad-3v3-coordination",
+  "profile": "standard",
+  "match_series": {
+    "opponent": "native:chaser",
+    "team_size": 3,
+    "duration_secs": 90.0,
+    "seeds": [
+      101,
+      202,
+      303,
+      404,
+      505,
+      606,
+      707
+    ],
+    "min_wins": 5,
+    "min_goal_diff": 5,
+    "max_double_commit_pct": 8.0,
+    "min_avg_boost": 25.0,
+    "min_total_aerial_or_saves": 7,
+    "car_floors": {
+      "min_touches": 1.5,
+      "min_avg_speed": 350.0,
+      "min_cells_visited": 15.0
+    }
+  }
+}

@@ -1,0 +1,6 @@
+# Dockerfile.base only needs the Rust workspace.
+*
+!.cargo
+!Cargo.toml
+!Cargo.lock
+!crates

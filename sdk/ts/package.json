@@ -1,0 +1,15 @@
+{
+  "name": "@rocket-bench/sdk",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "build:bots": "esbuild src/bots/striker.ts src/bots/shadow_keeper.ts --bundle --format=iife --global-name=RocketBotModule --target=es2020 --outdir=dist",
+    "build:pro": "esbuild ../../bots/pro-air-striker/bot.ts --bundle --format=iife --global-name=RocketBotModule --target=es2020 --outfile=../../bots/pro-air-striker/dist/bot.js && esbuild ../../bots/pro-grand-tactician/bot.ts --bundle --format=iife --global-name=RocketBotModule --target=es2020 --outfile=../../bots/pro-grand-tactician/dist/bot.js && esbuild ../../bots/pro-flick-enforcer/bot.ts --bundle --format=iife --global-name=RocketBotModule --target=es2020 --outfile=../../bots/pro-flick-enforcer/dist/bot.js"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "typescript": "^5.8.0"
+  }
+}

@@ -1,0 +1,10 @@
+{
+  "bot_id": "pro-flick-enforcer",
+  "display_name": "pro-flick-enforcer",
+  "runtime": "quickjs",
+  "entry_path": "dist/bot.js",
+  "source_path": "bot.ts",
+  "author_model": "reference-pro",
+  "provider": "builtin",
+  "summary": "Aggressive 45-degree flick & supersonic demo enforcer combining controlled carries, offensive goalkeeper bumps, speedflip kickoffs, and fast-aerial finishes."
+}

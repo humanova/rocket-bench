@@ -1,0 +1,15 @@
+{
+  "world_id": "mystery_beta",
+  "physics": {
+    "gravity": [
+      290.0,
+      0.0,
+      -780.0
+    ],
+    "ball_mass": 52.0,
+    "ball_drag": 0.095,
+    "ball_world_restitution": 0.52,
+    "boost_accel_ground": 1320.0,
+    "boost_accel_air": 1260.0
+  }
+}

@@ -1,0 +1,34 @@
+# Dataset manifest for rocket-bench/cyber-physical-suite
+# Validate with: ./harbor/verify-local.sh
+# Publish with:  harbor publish
+
+[dataset]
+name = "rocket-bench/cyber-physical-suite"
+version = "1.1.0"
+description = "Cyber-Physical AI Benchmark: Interactive Physics Rule Discovery, 3D Deterministic Control, and Multi-Agent 3v3 Coordination on RocketSim (120 Hz Bullet3)."
+keywords = [
+    "interactive-rule-discovery",
+    "cyber-physical-control",
+    "multi-agent-coordination",
+    "3d-physics",
+    "rocketsim",
+]
+
+[[dataset.authors]]
+name = "rocket-bench"
+
+[[tasks]]
+name = "rocket-bench/aerial-control-gauntlet"
+path = "tasks/aerial-control-gauntlet"
+
+[[tasks]]
+name = "rocket-bench/rule-discovery-lunar-drift"
+path = "tasks/rule-discovery-lunar-drift"
+
+[[tasks]]
+name = "rocket-bench/rule-discovery-crosswind"
+path = "tasks/rule-discovery-crosswind"
+
+[[tasks]]
+name = "rocket-bench/squad-3v3-coordination"
+path = "tasks/squad-3v3-coordination"

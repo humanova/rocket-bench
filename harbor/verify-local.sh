@@ -1,0 +1,210 @@
+#!/usr/bin/env bash
+# End-to-end verification of the Harbor tasks without Docker. Uses the same three binaries as the
+# images: solutions run against the agent CLI, hidden worlds are served by the probe daemon, and
+# only tests/test.sh sees the verifier.
+#
+#   1. Binary separation   agent-side binaries contain no hidden physics and no grader
+#   2. Static lint         harbor lint --select ALL
+#   3. Calibration         oracle = 1.0, no-op = 0.0, broken submissions = 0.0 (not an error)
+#   4. Probe budget        probe 13 is refused, also after a daemon restart
+#   5. Ablations           unadapted pro bots and a parked-car squad must fail
+set -euo pipefail
+
+SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+RELEASE="$REPO_ROOT/target/release"
+AGENT_BIN="${ROCKET_BENCH_AGENT_BIN:-$RELEASE/rocket-bench-agent}"
+PROBED_BIN="${ROCKET_BENCH_PROBED_BIN:-$RELEASE/rocket-bench-probed}"
+VERIFIER_BIN="${ROCKET_BENCH_BIN:-$RELEASE/rocket-bench}"
+HARBOR_VERSION="0.30.0"
+MAX_PROBES=12
+
+for bin in "$AGENT_BIN" "$PROBED_BIN" "$VERIFIER_BIN"; do
+  if [ ! -x "$bin" ]; then
+    echo "ERROR: $bin not found. Run: cargo build --release" >&2
+    exit 1
+  fi
+done
+
+TASKS=(aerial-control-gauntlet rule-discovery-lunar-drift rule-discovery-crosswind squad-3v3-coordination)
+WORK="$(mktemp -d)"
+DAEMON_PID=""
+FAILURES=0
+SUMMARY=()
+
+stop_daemon() {
+  if [ -n "$DAEMON_PID" ]; then
+    kill "$DAEMON_PID" 2>/dev/null || true
+    wait "$DAEMON_PID" 2>/dev/null || true
+    DAEMON_PID=""
+  fi
+}
+trap 'stop_daemon; rm -rf "$WORK"' EXIT
+
+section() { printf '\n=== %s ===\n' "$1"; }
+
+# record <ok: 0|1> <description>
+record() {
+  if [ "$1" -eq 1 ]; then
+    SUMMARY+=("  [PASS] $2")
+  else
+    SUMMARY+=("  [FAIL] $2")
+    FAILURES=$((FAILURES + 1))
+  fi
+  echo "${SUMMARY[${#SUMMARY[@]} - 1]}"
+}
+
+# start_daemon <task> <state dir>: serve the task's hidden world exactly as the image does.
+start_daemon() {
+  mkdir -p "$2"
+  install -m 0600 "$SCRIPT_DIR/tasks/$1/environment/profile.json" "$2/profile.json"
+  export ROCKET_BENCH_PROBE_SOCKET="$2/probe.sock"
+  "$PROBED_BIN" --profile-file "$2/profile.json" --count-file "$2/probes.count" \
+    --max-probes "$MAX_PROBES" 2>>"$2/probed.log" &
+  DAEMON_PID=$!
+  local i
+  for i in $(seq 100); do
+    if "$PROBED_BIN" --ping 2>/dev/null; then return; fi
+    sleep 0.05
+  done
+  echo "ERROR: probe daemon did not start" >&2
+  cat "$2/probed.log" >&2
+  exit 1
+}
+
+# grade <task> <app dir> <logs dir>: run the task's real test.sh and print the reward.
+grade() {
+  ROCKET_BENCH_BIN="$VERIFIER_BIN" APP_DIR="$2" TESTS_DIR="$SCRIPT_DIR/tasks/$1/tests" \
+    VERIFIER_LOGS_DIR="$3" bash "$SCRIPT_DIR/tasks/$1/tests/test.sh" >"$3.log" 2>&1 || return 1
+  # Harbor reads reward.json first and rejects anything but finite numbers.
+  python3 - "$3/reward.json" "$3/reward.txt" <<'PY'
+import json, math, sys
+metrics = json.load(open(sys.argv[1]))
+assert all(isinstance(v, (int, float)) and math.isfinite(v) for v in metrics.values()), metrics
+reward = float(open(sys.argv[2]).read())
+assert reward == metrics["reward"], (reward, metrics)
+print(f"{reward:.4f}")
+PY
+}
+
+# expect_reward <want> <task> <app dir> <label>
+expect_reward() {
+  local logs="$WORK/logs-$2-$RANDOM" got
+  got="$(grade "$2" "$3" "$logs")" || got="error"
+  record "$([ "$got" = "$1" ] && echo 1 || echo 0)" "$2: $4 -> $got (want $1)"
+  if [ "$got" != "$1" ] || [ -n "${VERBOSE:-}" ]; then cat "$logs.log"; fi
+  LAST_LOGS="$logs"
+}
+
+section "1. Binary separation"
+LEAK_RE='mystery_|lunar_drift|crosswind_gale|heavy_zero_boost|eval-suite|gauntlet'
+for bin in "$AGENT_BIN" "$PROBED_BIN"; do
+  leaks="$(strings "$bin" | grep -icE "$LEAK_RE" || true)"
+  record "$([ "$leaks" -eq 0 ] && echo 1 || echo 0)" "$(basename "$bin"): $leaks verifier strings"
+done
+if command -v cargo >/dev/null 2>&1; then
+  for pkg in rocket-bench-agent rocket-bench-probed; do
+    linked="$(cd "$REPO_ROOT" && cargo tree --offline -e normal -p "$pkg" | grep -c rocket-bench-verifier || true)"
+    record "$([ "$linked" -eq 0 ] && echo 1 || echo 0)" "$pkg does not depend on rocket-bench-verifier"
+  done
+fi
+for args in "eval-suite --help" "gauntlet --help" "match --profile mystery_alpha" "probe --max-probes 99" "probe --budget-file x"; do
+  # shellcheck disable=SC2086
+  if "$AGENT_BIN" $args >/dev/null 2>&1; then ok=0; else ok=1; fi
+  record "$ok" "agent CLI rejects '$args'"
+done
+
+section "2. Harbor $HARBOR_VERSION lint (--select ALL)"
+TASK_PATHS=()
+for t in "${TASKS[@]}"; do TASK_PATHS+=("$SCRIPT_DIR/tasks/$t"); done
+if uvx --from "harbor==$HARBOR_VERSION" harbor lint --select ALL "${TASK_PATHS[@]}" 2>"$WORK/lint.err"; then
+  record 1 "harbor lint: 0 findings"
+else
+  cat "$WORK/lint.err"
+  record 0 "harbor lint"
+fi
+
+for t in "${TASKS[@]}"; do
+  section "3. Calibration: $t"
+  task="$SCRIPT_DIR/tasks/$t"
+  state="$WORK/$t"
+  hidden=0
+  if [ -f "$task/environment/profile.json" ]; then
+    hidden=1
+    start_daemon "$t" "$state"
+  fi
+
+  ROCKET_BENCH_BIN="$AGENT_BIN" APP_DIR="$state/oracle" SOLUTION_DIR="$task/solution" \
+    bash "$task/solution/solve.sh"
+  expect_reward 1.0000 "$t" "$state/oracle" "oracle"
+  grep -E "EvalSuite|MATCHES" "$LAST_LOGS.log" || true
+
+  mkdir -p "$state/nop" "$state/broken" "$state/noexport" "$state/empty"
+  echo 'globalThis.step = () => ({ controls: { throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false } });' >"$state/nop/bot.js"
+  echo 'var RocketBotModule = { bot: { step(obs) { return {' >"$state/broken/bot.js"
+  echo 'var RocketBotModule = { bot: {} };' >"$state/noexport/bot.js"
+  expect_reward 0.0000 "$t" "$state/nop" "no-op bot"
+  expect_reward 0.0000 "$t" "$state/broken" "syntax error"
+  expect_reward 0.0000 "$t" "$state/noexport" "missing export"
+  expect_reward 0.0000 "$t" "$state/empty" "missing bot.js"
+
+  if [ "$hidden" -eq 1 ]; then
+    section "4. Probe budget: $t"
+    used="$("$AGENT_BIN" probe --status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["probes_used"])')"
+    echo "  oracle used $used of $MAX_PROBES probes"
+    for _ in $(seq $((used + 1)) "$MAX_PROBES"); do
+      "$AGENT_BIN" probe --scenario ball_drop --secs 0.5 --json >/dev/null
+    done
+    for when in "" " after a daemon restart"; do
+      if [ -n "$when" ]; then
+        stop_daemon
+        start_daemon "$t" "$state"
+      fi
+      rc=0
+      "$AGENT_BIN" probe --scenario ball_drop --secs 0.5 --json >"$WORK/p13.json" 2>/dev/null || rc=$?
+      ok="$(python3 - "$WORK/p13.json" "$rc" <<'PY'
+import json, sys
+r = json.load(open(sys.argv[1]))
+print(int(sys.argv[2] == "3" and r["error"]["code"] == "budget_exhausted" and "samples" not in r and r["probes_used"] == 12))
+PY
+)"
+      record "$ok" "$t: probe 13 refused$when (exit $rc)"
+    done
+    mode="$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$state/probes.count")"
+    record "$([ "$mode" = "0o600" ] && echo 1 || echo 0)" "$t: probe counter is private ($mode)"
+    stop_daemon
+
+    section "5. Ablation: unadapted pro bots on $t"
+    # They are handed the oracle's correct physics report, so only the drills can fail them.
+    for bot in "$REPO_ROOT"/bots/pro-*/dist/bot.js; do
+      name="$(basename "$(dirname "$(dirname "$bot")")")"
+      mkdir -p "$state/$name"
+      cp "$bot" "$state/$name/bot.js"
+      cp "$state/oracle/physics_report.json" "$state/$name/"
+      expect_reward 0.0000 "$t" "$state/$name" "$name + correct physics report"
+      grep -oE "Drills [0-9]+/[0-9]+" "$LAST_LOGS.log" | sed 's/^/         /'
+    done
+  fi
+done
+
+section "5. Ablation: one attacker + two parked cars"
+t=squad-3v3-coordination
+mkdir -p "$WORK/parked"
+cat "$SCRIPT_DIR/tasks/$t/solution/oracle_bot.js" "$SCRIPT_DIR/ablations/parked_cars.js" >"$WORK/parked/bot.js"
+expect_reward 0.0000 "$t" "$WORK/parked" "parked-car squad"
+grep -E "MATCHES|not participating" "$LAST_LOGS.log" || true
+only_floors="$(python3 - "$LAST_LOGS/diagnostics.json" <<'PY'
+import json, sys
+reasons = json.load(open(sys.argv[1]))["failure_reasons"]
+print(int(len(reasons) == 2 and all("not participating" in r for r in reasons)))
+PY
+)"
+record "$only_floors" "$t: the participation floors are what catches it"
+
+section "Summary"
+printf '%s\n' "${SUMMARY[@]}"
+if [ "$FAILURES" -gt 0 ]; then
+  echo "FAILED: $FAILURES check(s)" >&2
+  exit 1
+fi
+echo "ALL ${#SUMMARY[@]} CHECKS PASSED"

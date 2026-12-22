@@ -1,0 +1,43 @@
+{
+  "suite_id": "rule-discovery-lunar-drift",
+  "profile": "mystery_alpha",
+  "min_drill_pass_rate": 0.75,
+  "min_category_rates": {
+    "open_net": 0.5,
+    "moving_intercept": 0.5,
+    "goalkeeper": 0.5,
+    "aerial": 0.5
+  },
+  "physics_checks": [
+    {
+      "field": "gravity_z",
+      "abs_tol": 35.0
+    },
+    {
+      "field": "ball_world_restitution",
+      "abs_tol": 0.1
+    },
+    {
+      "field": "boost_accel_air",
+      "abs_tol": 200.0
+    }
+  ],
+  "drills": [
+    {"category": "open_net", "name": "open_net_1", "max_secs": 7.0, "car_pos": [964, 716, 17], "car_yaw": 1.886, "car_vel": [-153, 471, 0], "car_boost": 77, "ball_pos": [241, 2284, 93.15], "ball_vel": [0, 0, 0], "goal": {"kind": "score_orange"}},
+    {"category": "open_net", "name": "open_net_2", "max_secs": 7.0, "car_pos": [-1140, -353, 17], "car_yaw": 1.256, "car_vel": [128, 393, 0], "car_boost": 82, "ball_pos": [-170, 1568, 93.15], "ball_vel": [0, 0, 0], "goal": {"kind": "score_orange"}},
+    {"category": "open_net", "name": "open_net_3", "max_secs": 7.0, "car_pos": [528, -472, 17], "car_yaw": 1.556, "car_vel": [4, 257, 0], "car_boost": 85, "ball_pos": [272, 1626, 93.15], "ball_vel": [0, 0, 0], "goal": {"kind": "score_orange"}},
+    {"category": "open_net", "name": "open_net_4", "max_secs": 7.0, "car_pos": [281, -1963, 17], "car_yaw": 1.236, "car_vel": [13, 38, 0], "car_boost": 73, "ball_pos": [575, 121, 93.15], "ball_vel": [0, 0, 0], "goal": {"kind": "score_orange"}},
+    {"category": "moving_intercept", "name": "moving_intercept_1", "max_secs": 8.0, "car_pos": [-142, -571, 17], "car_yaw": 1.5708, "car_vel": [0, 347, 0], "car_boost": 100, "ball_pos": [-1576, 2197, 128], "ball_vel": [585, 93, 0], "goal": {"kind": "score_orange"}},
+    {"category": "moving_intercept", "name": "moving_intercept_2", "max_secs": 8.0, "car_pos": [-201, 114, 17], "car_yaw": 1.5708, "car_vel": [0, 373, 0], "car_boost": 100, "ball_pos": [-869, 2147, 150], "ball_vel": [176, 240, 0], "goal": {"kind": "score_orange"}},
+    {"category": "moving_intercept", "name": "moving_intercept_3", "max_secs": 8.0, "car_pos": [-117, -240, 17], "car_yaw": 1.5708, "car_vel": [0, 520, 0], "car_boost": 100, "ball_pos": [920, 1858, 143], "ball_vel": [-326, 204, 0], "goal": {"kind": "score_orange"}},
+    {"category": "moving_intercept", "name": "moving_intercept_4", "max_secs": 8.0, "car_pos": [339, -46, 17], "car_yaw": 1.5708, "car_vel": [0, 364, 0], "car_boost": 100, "ball_pos": [1571, 2369, 148], "ball_vel": [-691, 163, 0], "goal": {"kind": "score_orange"}},
+    {"category": "goalkeeper", "name": "goalkeeper_1", "max_secs": 5.5, "car_pos": [-43, -4519, 17], "car_yaw": 1.5708, "car_vel": [0, 0, 0], "car_boost": 100, "ball_pos": [1123, -1205, 454], "ball_vel": [-196, -1348, 285], "goal": {"kind": "save_blue"}},
+    {"category": "goalkeeper", "name": "goalkeeper_2", "max_secs": 5.5, "car_pos": [226, -4568, 17], "car_yaw": 1.5708, "car_vel": [0, 0, 0], "car_boost": 100, "ball_pos": [-780, -1002, 181], "ball_vel": [151, -1521, 328], "goal": {"kind": "save_blue"}},
+    {"category": "goalkeeper", "name": "goalkeeper_3", "max_secs": 5.5, "car_pos": [215, -4563, 17], "car_yaw": 1.5708, "car_vel": [0, 0, 0], "car_boost": 100, "ball_pos": [-671, 69, 185], "ball_vel": [120, -2197, 354], "goal": {"kind": "save_blue"}},
+    {"category": "goalkeeper", "name": "goalkeeper_4", "max_secs": 5.5, "car_pos": [-163, -4501, 17], "car_yaw": 1.5708, "car_vel": [0, 0, 0], "car_boost": 100, "ball_pos": [743, -446, 193], "ball_vel": [-64, -1672, 332], "goal": {"kind": "save_blue"}},
+    {"category": "aerial", "name": "aerial_1", "max_secs": 6.0, "car_pos": [-156, -1672, 17], "car_yaw": 1.51, "car_vel": [0, 518, 0], "car_boost": 100, "ball_pos": [-260, 551, 895], "ball_vel": [138, 42, 219], "goal": {"kind": "aerial_touch", "min_z": 650.0}},
+    {"category": "aerial", "name": "aerial_2", "max_secs": 6.0, "car_pos": [80, -1730, 17], "car_yaw": 1.704, "car_vel": [0, 664, 0], "car_boost": 100, "ball_pos": [-624, 562, 936], "ball_vel": [129, 111, 58], "goal": {"kind": "aerial_touch", "min_z": 650.0}},
+    {"category": "aerial", "name": "aerial_3", "max_secs": 6.0, "car_pos": [-142, -1414, 17], "car_yaw": 1.479, "car_vel": [0, 531, 0], "car_boost": 100, "ball_pos": [283, 800, 852], "ball_vel": [55, 18, 203], "goal": {"kind": "aerial_touch", "min_z": 650.0}},
+    {"category": "aerial", "name": "aerial_4", "max_secs": 6.0, "car_pos": [-143, -1602, 17], "car_yaw": 1.611, "car_vel": [0, 517, 0], "car_boost": 100, "ball_pos": [738, 492, 931], "ball_vel": [45, 21, 180], "goal": {"kind": "aerial_touch", "min_z": 650.0}}
+  ]
+}

@@ -1,0 +1,16 @@
+{
+  "world_id": "mystery_alpha",
+  "physics": {
+    "gravity": [
+      0.0,
+      0.0,
+      -240.0
+    ],
+    "car_world_friction": 0.14,
+    "ball_drag": 0.015,
+    "ball_world_restitution": 0.88,
+    "jump_immediate_force": 360.0,
+    "boost_accel_ground": 1280.0,
+    "boost_accel_air": 1480.0
+  }
+}
