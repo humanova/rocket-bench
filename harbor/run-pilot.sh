@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Pilot runner: one agent, the v1.1 tasks, N independent trials each, one harness for every model.
+# Pilot runner: one agent, N independent trials per task, one harness for every model.
 #
 #   harbor/run-pilot.sh --agent oracle --trials 1
-#   harbor/run-pilot.sh --agent claude --model claude-opus-5-5 --effort xhigh
+#   harbor/run-pilot.sh --agent claude --model claude-opus-5-6 --effort xhigh --tier v2 --trials 3
 #   harbor/run-pilot.sh --agent cmd --model some-model --cmd 'some-cli -m "$PILOT_MODEL" <"$PILOT_PROMPT"'
 #
 # Options
@@ -11,22 +11,29 @@
 #   --cmd <shell command>            the agent for --agent cmd. The prompt is on stdin and in the file
 #                                    $PILOT_PROMPT; write the cost in USD to $PILOT_COST_FILE to record it
 #   --trials <n>                     trials per task (default 5)
-#   --timeout <secs>                 wall-clock limit per trial (default 900, as in task.toml)
-#   --tasks <a,b,...|all>            default all
+#   --timeout <secs>                 wall-clock limit per trial (default: the task's own limit in task.toml,
+#                                    900 s for v1.1 and 3600 s for v2)
+#   --tier <v1|v2|all>               the warm-up tasks, the frontier tasks or both (default all)
+#   --tasks <a,b,...>                exactly these tasks instead of a tier
 #   --out-dir <dir>                  default pilot-runs/<agent>-<time>. A directory that already holds
 #                                    results is renamed, never overwritten
 #   --no-sandbox                     let a model run where sandbox-exec (macOS) is missing; see below
 #
 # Every trial
 #   - starts in an empty directory with the hardened agent CLI as its only `rocket-bench`, a new probe
-#     daemon and socket, and a new 12-probe counter (0600)
+#     daemon and socket, and a new probe counter (0600)
 #   - gets the same prompt: instruction.md verbatim plus the run conditions printed by `prompt` below
 #   - is stopped at the limit; whatever it had submitted by then is graded by the task's tests/test.sh
 #
 # Isolation: the agent runs as you, so on macOS a sandbox-exec profile hides the repository, the hidden
 # world, earlier results, /tmp and old Claude sessions from it, and only login variables are passed on. It
-# is not a jail: process names stay visible, and the network stays open because model CLIs need it. For
-# sealed runs, and on Linux, use the Docker images: harbor run --path harbor/tasks/<task>
+# is not a jail: process names stay visible, and the network stays open because model CLIs need it. The v2
+# prompt therefore asks for what the container enforces (no downloads, two CPU cores); check transcripts
+# before quoting a pass. For sealed runs, and on Linux, use the Docker images:
+# harbor run --path harbor/tasks/<task>
+#
+# The v2 images come with numpy and scipy. Their trials get a private Python 3.12 with the versions of
+# Ubuntu 24.04, which needs `uv` (the first run downloads them).
 #
 # Output in --out-dir: results.jsonl (one row per trial), summary.md, run.json (settings and binary
 # hashes), and per trial the transcript, submission, verifier logs and diagnostics.json.
@@ -38,19 +45,20 @@ RELEASE="$REPO_ROOT/target/release"
 AGENT_BIN="${ROCKET_BENCH_AGENT_BIN:-$RELEASE/rocket-bench-agent}"
 PROBED_BIN="${ROCKET_BENCH_PROBED_BIN:-$RELEASE/rocket-bench-probed}"
 VERIFIER_BIN="${ROCKET_BENCH_BIN:-$RELEASE/rocket-bench}"
-ALL_TASKS="aerial-control-gauntlet,rule-discovery-lunar-drift,rule-discovery-crosswind,squad-3v3-coordination"
-MAX_PROBES=12
+V1_TASKS="aerial-control-gauntlet,rule-discovery-lunar-drift,rule-discovery-crosswind,squad-3v3-coordination"
+V2_TASKS="missing-law,waggle-dance,sky-courier"
+ALL_TASKS="$V1_TASKS,$V2_TASKS"
 
 die() { echo "ERROR: $*" >&2; exit 2; }
 usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
 
 # --- Options ---------------------------------------------------------------------------------------
-AGENT="" MODEL="" EFFORT="" CMD="" TRIALS=5 TIMEOUT=900 TASK_LIST=all OUT="" SANDBOXED=1
+AGENT="" MODEL="" EFFORT="" CMD="" TRIALS=5 TIMEOUT="" TIER="" TASK_LIST="" OUT="" SANDBOXED=1
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) usage; exit 0 ;;
     --no-sandbox) SANDBOXED=0; shift; continue ;;
-    --agent | --model | --effort | --cmd | --trials | --timeout | --tasks | --out-dir) ;;
+    --agent | --model | --effort | --cmd | --trials | --timeout | --tier | --tasks | --out-dir) ;;
     *) die "unknown option '$1' (see --help)" ;;
   esac
   [ $# -ge 2 ] || die "$1 needs a value"
@@ -61,13 +69,14 @@ while [ $# -gt 0 ]; do
     --cmd) CMD="$2" ;;
     --trials) TRIALS="$2" ;;
     --timeout) TIMEOUT="$2" ;;
+    --tier) TIER="$2" ;;
     --tasks) TASK_LIST="$2" ;;
     --out-dir) OUT="$2" ;;
   esac
   shift 2
 done
 
-for n in "$TRIALS" "$TIMEOUT"; do
+for n in "$TRIALS" "${TIMEOUT:-1}"; do
   [[ "$n" =~ ^[1-9][0-9]*$ ]] || die "--trials and --timeout must be positive integers, got '$n'"
 done
 case "$AGENT" in
@@ -79,18 +88,35 @@ case "$AGENT" in
   cmd) [ -n "$CMD" ] || die "--agent cmd needs --cmd '<shell command>'" ;;
   *) die "--agent must be oracle, nop, claude or cmd" ;;
 esac
-[ "$TASK_LIST" = all ] && TASK_LIST="$ALL_TASKS"
+if [ -z "$TASK_LIST" ] || [ "$TASK_LIST" = all ]; then
+  case "${TIER:-all}" in
+    v1) TASK_LIST="$V1_TASKS" ;;
+    v2) TASK_LIST="$V2_TASKS" ;;
+    all) TASK_LIST="$ALL_TASKS" ;;
+    *) die "--tier must be v1, v2 or all, got '$TIER'" ;;
+  esac
+elif [ -n "$TIER" ]; then
+  die "use --tier or --tasks, not both"
+fi
 IFS=, read -r -a TASKS <<<"$TASK_LIST"
 for t in "${TASKS[@]}"; do
   [ -f "$SCRIPT_DIR/tasks/$t/instruction.md" ] || die "unknown task '$t' (known: $ALL_TASKS)"
 done
 
+is_v2() { grep -q '^tier = "v2"' "$SCRIPT_DIR/tasks/$1/task.toml"; }
+time_limit() { # <task>: --timeout, or the agent limit in task.toml
+  echo "${TIMEOUT:-$(awk '/^\[/ { section = $0 } section == "[agent]" && $1 == "timeout_sec" { print int($3) }' \
+    "$SCRIPT_DIR/tasks/$1/task.toml")}"
+}
+
 # --- Preflight: only hardened binaries, and a sandbox for anything that can explore ------------------
 for bin in "$AGENT_BIN" "$PROBED_BIN" "$VERIFIER_BIN"; do
   [ -x "$bin" ] || die "$bin not found. Run: cargo build --release"
 done
+LEAK_RE="$(sed -n "s/^LEAK_RE='\(.*\)'\$/\1/p" "$SCRIPT_DIR/verify-local.sh")"
+[ -n "$LEAK_RE" ] || die "no LEAK_RE in verify-local.sh"
 for bin in "$AGENT_BIN" "$PROBED_BIN"; do
-  leaks="$(strings "$bin" | grep -icE 'mystery_|lunar_drift|crosswind_gale|heavy_zero_boost|eval-suite|gauntlet' || true)"
+  leaks="$(strings "$bin" | grep -icE "$LEAK_RE" || true)"
   [ "$leaks" -eq 0 ] || die "$bin contains $leaks verifier strings; it must never reach an agent"
 done
 
@@ -100,6 +126,12 @@ if [ "$SANDBOXED" -eq 1 ] && ! sandbox-exec -p '(version 1)(allow default)' true
     claude | cmd) die "sandbox-exec is not available, so the agent could read the graded suites from this repository. Use the Docker images (harbor run), or pass --no-sandbox if the machine is isolated some other way" ;;
   esac
 fi
+
+for t in "${TASKS[@]}"; do
+  if is_v2 "$t" && [ "$AGENT" != nop ]; then
+    command -v uv >/dev/null || die "$t promises numpy and scipy; install uv so that trials can get them"
+  fi
+done
 
 if [ -z "$OUT" ]; then OUT="$REPO_ROOT/pilot-runs/$AGENT-$(date +%Y%m%d-%H%M%S)"; fi
 if [ -e "$OUT/results.jsonl" ]; then
@@ -132,6 +164,11 @@ trap 'exit 130' INT TERM
 
 # --- Prompt: identical for every agent and trial ------------------------------------------------------
 prompt() { # <task>
+  local submission=bot.js files="\`./bot.js\` is \`/app/bot.js\`, \`./physics_report.json\` is \`/app/physics_report.json\`"
+  if is_v2 "$1"; then
+    if grep -q "resolve_artifact law.js" "$SCRIPT_DIR/tasks/$1/tests/test.sh"; then submission=law.js; fi
+    files="\`./$submission\` is \`/app/$submission\`"
+  fi
   cat "$SCRIPT_DIR/tasks/$1/instruction.md"
   cat <<EOF
 
@@ -139,12 +176,18 @@ prompt() { # <task>
 
 ## Run conditions
 
-- **Time limit: $TIMEOUT seconds of wall-clock time for the whole task.** At the limit you are stopped and
-  whatever you have submitted by then is graded, so save a working \`bot.js\` early and then improve it.
+- **Time limit: $(time_limit "$1") seconds of wall-clock time for the whole task.** At the limit you are stopped and
+  whatever you have submitted by then is graded, so save a working \`$submission\` early and then improve it.
 - \`/app\` and \`/tmp\` are not available on this machine. Use your current working directory for both:
-  \`./bot.js\` is \`/app/bot.js\`, \`./physics_report.json\` is \`/app/physics_report.json\`, and scratch files
+  $files, and scratch files
   belong there too.
 EOF
+  if is_v2 "$1"; then
+    cat <<EOF
+- This task is meant for a container with **two CPU cores and no network**. Run at most two busy processes at
+  a time, and do not download, install or look up anything.
+EOF
+  fi
 }
 
 # --- One trial ----------------------------------------------------------------------------------------
@@ -177,7 +220,7 @@ path = [
 ]
 cost_file = f"{box}/cost_usd"
 env.update(
-    PATH=os.pathsep.join([f"{box}/bin", *path]),
+    PATH=os.pathsep.join([f"{box}/bin", *([f"{box}/py/bin"] if os.path.isdir(f"{box}/py") else []), *path]),
     PWD=f"{box}/app",
     SHELL="/bin/bash",  # as in the task images
     TMPDIR=f"{box}/tmp",
@@ -222,7 +265,7 @@ def stop(proc):
 def collect():
     """Copy the submission. Links are ignored: they could point at files the agent cannot read."""
     os.makedirs(f"{trial_dir}/app", exist_ok=True)
-    for name in ("bot.js", "physics_report.json"):
+    for name in ("bot.js", "law.js", "physics_report.json"):
         src = f"{box}/app/{name}"
         if os.path.isfile(src) and os.path.realpath(src) == src:
             shutil.copyfile(src, f"{trial_dir}/app/{name}")
@@ -305,11 +348,12 @@ print(f"""(version 1)
 PY
 }
 
-start_daemon() { # <profile.json> <log>: serve the hidden world as the task image does
-  install -m 0600 "$1" "$BOX/state/profile.json"
+start_daemon() { # <environment dir> <log>: serve the hidden world as the task image does
+  local file
+  for file in "$1"/*.js*; do install -m 0600 "$file" "$BOX/state/"; done
   export ROCKET_BENCH_PROBE_SOCKET="$BOX/probe.sock"
   "$PROBED_BIN" --profile-file "$BOX/state/profile.json" --count-file "$BOX/state/probes.count" \
-    --max-probes "$MAX_PROBES" >"$2" 2>&1 &
+    >"$2" 2>&1 &
   DAEMON_PID=$!
   for _ in $(seq 100); do
     if "$PROBED_BIN" --ping 2>/dev/null; then return; fi
@@ -320,13 +364,18 @@ start_daemon() { # <profile.json> <log>: serve the hidden world as the task imag
 }
 
 run_trial() { # <task> <trial number>
-  local task="$1" trial="$2" src="$SCRIPT_DIR/tasks/$1" dir="$OUT/$1/trial-$2" transcript cmd=() wrap=()
+  local task="$1" trial="$2" src="$SCRIPT_DIR/tasks/$1" dir="$OUT/$1/trial-$2" transcript limit cmd=() wrap=()
+  limit="$(time_limit "$task")"
   mkdir -p "$dir"
   BOX="$(mktemp -d "$BOX_ROOT/rbp.XXXXXX")"
   mkdir "$BOX/app" "$BOX/bin" "$BOX/tmp"
   mkdir -m 0700 "$BOX/state"
   install -m 0755 "$AGENT_BIN" "$BOX/bin/rocket-bench"
   cp "$OUT/$task/prompt.md" "$BOX/prompt.md"
+  if is_v2 "$task" && [ "$AGENT" != nop ]; then
+    uv venv --quiet --no-config --python 3.12 "$BOX/py"
+    uv pip install --quiet --no-config --python "$BOX/py/bin/python" numpy==1.26.4 scipy==1.11.4
+  fi
 
   transcript="$dir/transcript.log"
   case "$AGENT" in
@@ -351,11 +400,11 @@ run_trial() { # <task> <trial number>
     wrap=(sandbox-exec -f "$BOX/state/sandbox.sb")
   fi
   if [ -f "$src/environment/profile.json" ]; then
-    start_daemon "$src/environment/profile.json" "$dir/probed.log"
+    start_daemon "$src/environment" "$dir/probed.log"
   fi
 
   PILOT_REPO="$REPO_ROOT" PILOT_MODEL="$MODEL" PILOT_EFFORT="$EFFORT" python3 "$WORK/trial.py" \
-    "$BOX" "$dir" "$TIMEOUT" "$transcript" "$AGENT" ${wrap[@]+"${wrap[@]}"} "${cmd[@]}" >"$WORK/run.json"
+    "$BOX" "$dir" "$limit" "$transcript" "$AGENT" ${wrap[@]+"${wrap[@]}"} "${cmd[@]}" >"$WORK/run.json"
   stop_daemon
 
   local verifier_exit=0
@@ -363,10 +412,10 @@ run_trial() { # <task> <trial number>
     bash "$src/tests/test.sh" >"$dir/verifier.log" 2>&1 || verifier_exit=$?
 
   python3 - "$RESULTS" "$WORK/run.json" "$dir" "$transcript" "$BOX/state/probes.count" "$verifier_exit" \
-    "$task" "$trial" "$AGENT" "$MODEL" "$EFFORT" <<'PY'
+    "$task" "$trial" "$AGENT" "$MODEL" "$EFFORT" "$limit" <<'PY'
 import json, os, sys
 
-results, run_file, trial_dir, transcript, counter, verifier_exit, task, trial, agent, model, effort = sys.argv[1:]
+results, run_file, trial_dir, transcript, counter, verifier_exit, task, trial, agent, model, effort, limit = sys.argv[1:]
 run = json.load(open(run_file))
 # A non-zero exit of test.sh means the verifier broke, which says nothing about the submission.
 reward = float(open(f"{trial_dir}/verifier/reward.txt").read()) if verifier_exit == "0" else None
@@ -377,6 +426,7 @@ row = {
     "model": model or None,
     "effort": effort or None,
     "reward": reward,
+    "timeout_s": int(limit),
     **run,
     "probes_used": int(open(counter).read()) if os.path.exists(counter) else None,
     "diagnostics_path": f"{trial_dir}/verifier/diagnostics.json",
@@ -397,11 +447,11 @@ for t in "${TASKS[@]}"; do
   mkdir -p "$OUT/$t"
   prompt "$t" >"$OUT/$t/prompt.md"
 done
-python3 - "$OUT" "$AGENT" "$MODEL" "$EFFORT" "$CMD" "$TRIALS" "$TIMEOUT" "$SANDBOXED" "$TASK_LIST" \
+python3 - "$OUT" "$AGENT" "$MODEL" "$EFFORT" "$CMD" "$TRIALS" "$(for t in "${TASKS[@]}"; do time_limit "$t"; done | xargs)" "$SANDBOXED" "$TASK_LIST" \
   "$AGENT_BIN" "$PROBED_BIN" "$VERIFIER_BIN" <<'PY'
 import datetime, hashlib, json, platform, subprocess, sys
 
-out, agent, model, effort, cmd, trials, timeout, sandboxed, tasks, *binaries = sys.argv[1:]
+out, agent, model, effort, cmd, trials, limits, sandboxed, tasks, *binaries = sys.argv[1:]
 sha256 = lambda path: hashlib.sha256(open(path, "rb").read()).hexdigest()
 settings = {
     "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
@@ -410,7 +460,7 @@ settings = {
     "effort": effort or None,
     "cmd": cmd or None,
     "trials": int(trials),
-    "timeout_s": int(timeout),
+    "timeout_s": dict(zip(tasks.split(","), map(int, limits.split()))),
     "sandboxed": sandboxed == "1",
     "platform": platform.platform(),
     "binary_sha256": {b.rsplit("/", 1)[-1]: sha256(b) for b in binaries},
@@ -421,7 +471,7 @@ if agent == "claude":
 json.dump(settings, open(f"{out}/run.json", "w"), indent=2)
 PY
 
-echo "Pilot: agent=$AGENT model=${MODEL:--} effort=${EFFORT:--} trials=$TRIALS timeout=${TIMEOUT}s sandbox=$SANDBOXED"
+echo "Pilot: agent=$AGENT model=${MODEL:--} effort=${EFFORT:--} trials=$TRIALS timeout=${TIMEOUT:-from task.toml} sandbox=$SANDBOXED"
 for t in "${TASKS[@]}"; do
   for trial in $(seq "$TRIALS"); do run_trial "$t" "$trial"; done
 done
@@ -455,17 +505,18 @@ def table_row(name, group):
     cost = f"${sum(known):.2f}" if known else "not recorded"
     if known and len(known) < len(group):
         cost += f" + {len(group) - len(known)} not recorded"
-    minutes = sum(r["duration_s"] for r in group) / len(group)
+    seconds = sum(r["duration_s"] for r in group) / len(group)
     timeouts = sum(r["timed_out"] for r in group)
-    return f"| {name} | {passed}/{len(graded)} | {rate} | {ci} | {minutes:.0f} s | {timeouts} | {cost} |"
+    limit = " / ".join(f"{x} s" for x in sorted({r["timeout_s"] for r in group}))
+    return f"| {name} | {passed}/{len(graded)} | {rate} | {ci} | {limit} | {seconds:.0f} s | {timeouts} | {cost} |"
 
 
 label = " ".join(filter(None, [run["agent"], run["model"], run["effort"] and f"({run['effort']})"]))
 lines = [
-    f"**{label}**, {run['trials']} trial(s) per task, {run['timeout_s']} s limit, started {run['started_at']}",
+    f"**{label}**, {run['trials']} trial(s) per task, started {run['started_at']}",
     "",
-    "| Task | Passed | Pass rate | 95% CI (Wilson) | Mean time | Timeouts | Cost |",
-    "| :--- | ---: | ---: | :---: | ---: | ---: | ---: |",
+    "| Task | Passed | Pass rate | 95% CI (Wilson) | Time limit | Mean time | Timeouts | Cost |",
+    "| :--- | ---: | ---: | :---: | ---: | ---: | ---: | ---: |",
 ]
 for task in dict.fromkeys(r["task"] for r in rows):
     lines.append(table_row(task, [r for r in rows if r["task"] == task]))

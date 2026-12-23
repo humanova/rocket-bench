@@ -4,6 +4,8 @@
 //! owns the hidden world and the budget; nothing in a request can name a world, change the
 //! budget, or point the daemon at a file.
 
+use crate::forage::ForageReport;
+use crate::lab::{Throw, ThrowReport};
 use crate::scenarios::TrajectoryReport;
 use rocket_bench_protocol::BotController;
 use rocket_bench_runtime::{JsBot, WasmBot};
@@ -58,6 +60,10 @@ pub enum ProbeRequest {
         #[serde(default)]
         bot: Option<BotPayload>,
     },
+    /// Throw the ball under a law the caller does not know.
+    Throw { throw: Throw },
+    /// Play one foraging game with the scout of that number.
+    Visit { scout: usize, seed: u64, bot: BotPayload },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -86,6 +92,10 @@ pub struct ProbeReply {
     pub error: Option<ProbeError>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<TrajectoryReport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub throw: Option<ThrowReport>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub visit: Option<ForageReport>,
 }
 
 /// Send one request to the daemon and wait for its reply.
@@ -93,8 +103,8 @@ pub fn request(socket: &Path, req: &ProbeRequest) -> anyhow::Result<ProbeReply> 
     use anyhow::Context as _;
     let mut stream = UnixStream::connect(socket).with_context(|| {
         format!(
-            "No probe daemon at {}. Only rule-discovery tasks have a hidden world to probe; \
-             use `simulate` for unlimited practice",
+            "No probe daemon at {}. Only tasks with a hidden world have something to probe; the \
+             other commands are for unlimited practice",
             socket.display()
         )
     })?;

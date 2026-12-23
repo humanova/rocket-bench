@@ -1,16 +1,18 @@
 //! Declarative suite scoring behind `rocket-bench eval-suite`.
 
+use crate::frontier::{FrontierSpec, Submission};
 use crate::gauntlet::gauntlet_drills;
 use crate::profiles::resolve_profile;
 use anyhow::{Context as _, Result};
 use rocket_bench_protocol::{
-    BotController, BotErrorLog, CarActivity, EventKind, GauntletCaseResult, Team,
+    BotController, BotErrorLog, CarActivity, EventKind, GauntletCaseResult, ReplayFile, Team,
 };
 use rocket_bench_sim::{
     BotSlot, DrillSpec, MatchConfig, MutatorSpec, PhysicsConstants, run_drill, run_match,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
+use std::path::Path;
 
 /// Goals charged against a team that forfeits (a walkover is scored 0-3 unless it was worse).
 const FORFEIT_GOALS_AGAINST: u32 = 3;
@@ -76,6 +78,9 @@ pub struct ScenarioSuiteSpec {
     pub physics_checks: Vec<PhysicsParamCheck>,
     #[serde(default)]
     pub match_series: Option<MatchSeriesSpec>,
+    /// v2 tasks. Its cases count as drills; it cannot be combined with the sections above.
+    #[serde(default)]
+    pub frontier: Option<FrontierSpec>,
 }
 
 impl ScenarioSuiteSpec {
@@ -401,6 +406,95 @@ fn play_series(
     Ok(r)
 }
 
+/// Pass rates of a list of cases, checked against the gates of the suite.
+struct DrillTally {
+    passed: usize,
+    total: usize,
+    pass_rate: f32,
+    category_rates: BTreeMap<String, f32>,
+}
+
+impl DrillTally {
+    fn of(suite: &ScenarioSuiteSpec, drill_cases: &[GauntletCaseResult], failures: &mut Vec<String>) -> Self {
+        let drills_total = drill_cases.len();
+        let drills_passed = drill_cases.iter().filter(|c| c.passed).count();
+        let drill_pass_rate =
+            if drills_total == 0 { 1.0 } else { drills_passed as f32 / drills_total as f32 };
+
+        let mut tally: BTreeMap<String, (usize, usize)> = BTreeMap::new();
+        for c in drill_cases {
+            let t = tally.entry(c.category.clone()).or_default();
+            t.0 += usize::from(c.passed);
+            t.1 += 1;
+        }
+        let category_rates: BTreeMap<String, f32> =
+            tally.into_iter().map(|(k, (p, n))| (k, p as f32 / n as f32)).collect();
+
+        if let Some(min) = suite.min_drill_pass_rate.filter(|&m| drill_pass_rate + 1e-6 < m) {
+            failures.push(format!(
+                "Drill pass rate {:.1}% below required {:.1}% ({drills_passed}/{drills_total})",
+                drill_pass_rate * 100.0,
+                min * 100.0
+            ));
+        }
+        for (cat, min) in &suite.min_category_rates {
+            let actual = category_rates.get(cat).copied().unwrap_or(0.0);
+            if actual + 1e-6 < *min {
+                failures.push(format!(
+                    "Category '{cat}' pass rate {:.1}% below required {:.1}%",
+                    actual * 100.0,
+                    min * 100.0
+                ));
+            }
+        }
+        Self { passed: drills_passed, total: drills_total, pass_rate: drill_pass_rate, category_rates }
+    }
+}
+
+/// Score a submission against a v2 suite whose files live in `dir`. `replays` receives one replay
+/// per case.
+pub fn run_frontier_suite(
+    suite: &ScenarioSuiteSpec,
+    dir: &Path,
+    submission: &Submission,
+    mut replays: impl FnMut(&str, &ReplayFile) -> Result<()>,
+) -> Result<SuiteEvalReport> {
+    let spec = suite.frontier.as_ref().context("not a v2 suite")?;
+    let bot_id = match submission.check() {
+        Ok(id) => id,
+        Err(e) => {
+            let reason = format!("Submission failed to load: {e:#}");
+            return Ok(SuiteEvalReport::rejected(&suite.suite_id, "unloadable", reason));
+        }
+    };
+    let mut bot_errors = BotErrorLog::default();
+    let mut drill_cases = Vec::with_capacity(spec.len());
+    for case in spec.grade(dir, submission)? {
+        replays(&case.result.name, &case.replay)?;
+        bot_errors.absorb(&case.result.name, case.errors);
+        drill_cases.push(case.result);
+    }
+    let mut failure_reasons = Vec::new();
+    let tally = DrillTally::of(suite, &drill_cases, &mut failure_reasons);
+    let passed = failure_reasons.is_empty();
+    Ok(SuiteEvalReport {
+        suite_id: suite.suite_id.clone(),
+        bot_id,
+        passed,
+        reward: if passed { 1.0 } else { 0.0 },
+        partial_score: tally.pass_rate,
+        bot_errors,
+        drills_passed: tally.passed,
+        drills_total: tally.total,
+        drill_pass_rate: tally.pass_rate,
+        category_rates: tally.category_rates,
+        drill_cases,
+        physics_pass_rate: 1.0,
+        failure_reasons,
+        ..SuiteEvalReport::default()
+    })
+}
+
 /// Score a submission against a suite.
 ///
 /// `make_bot` is called for a fresh sandbox per drill and per car. A submission that fails to load
@@ -433,45 +527,10 @@ pub fn run_scenario_suite(
     let mut drill_cases = Vec::new();
     for drill in suite.all_drills() {
         let (case, roll) = run_drill(&world, &drill, make_bot()?.as_mut())?;
-        bot_errors.fault_count += roll.errors.fault_count;
-        for m in roll.errors.messages {
-            if bot_errors.messages.len() < BotErrorLog::MAX_MESSAGES {
-                bot_errors.messages.push(format!("{}: {m}", drill.name));
-            }
-        }
+        bot_errors.absorb(&drill.name, roll.errors);
         drill_cases.push(case);
     }
-    let drills_total = drill_cases.len();
-    let drills_passed = drill_cases.iter().filter(|c| c.passed).count();
-    let drill_pass_rate =
-        if drills_total == 0 { 1.0 } else { drills_passed as f32 / drills_total as f32 };
-
-    let mut tally: BTreeMap<String, (usize, usize)> = BTreeMap::new();
-    for c in &drill_cases {
-        let t = tally.entry(c.category.clone()).or_default();
-        t.0 += usize::from(c.passed);
-        t.1 += 1;
-    }
-    let category_rates: BTreeMap<String, f32> =
-        tally.into_iter().map(|(k, (p, n))| (k, p as f32 / n as f32)).collect();
-
-    if let Some(min) = suite.min_drill_pass_rate.filter(|&m| drill_pass_rate + 1e-6 < m) {
-        failures.push(format!(
-            "Drill pass rate {:.1}% below required {:.1}% ({drills_passed}/{drills_total})",
-            drill_pass_rate * 100.0,
-            min * 100.0
-        ));
-    }
-    for (cat, min) in &suite.min_category_rates {
-        let actual = category_rates.get(cat).copied().unwrap_or(0.0);
-        if actual + 1e-6 < *min {
-            failures.push(format!(
-                "Category '{cat}' pass rate {:.1}% below required {:.1}%",
-                actual * 100.0,
-                min * 100.0
-            ));
-        }
-    }
+    let tally = DrillTally::of(suite, &drill_cases, &mut failures);
 
     let match_series = match &suite.match_series {
         Some(ms) => {
@@ -486,8 +545,8 @@ pub fn run_scenario_suite(
     if !physics_checks.is_empty() {
         parts.push(physics_pass_rate);
     }
-    if drills_total > 0 {
-        parts.push(drill_pass_rate);
+    if tally.total > 0 {
+        parts.push(tally.pass_rate);
     }
     if let Some(r) = &match_series {
         parts.push(if r.passed { 1.0 } else { 0.7 * r.wins as f32 / r.games_played.max(1) as f32 });
@@ -501,10 +560,10 @@ pub fn run_scenario_suite(
         partial_score: parts.iter().sum::<f32>() / parts.len().max(1) as f32,
         load_error: None,
         bot_errors,
-        drills_passed,
-        drills_total,
-        drill_pass_rate,
-        category_rates,
+        drills_passed: tally.passed,
+        drills_total: tally.total,
+        drill_pass_rate: tally.pass_rate,
+        category_rates: tally.category_rates,
         drill_cases,
         physics_checks,
         physics_pass_rate,

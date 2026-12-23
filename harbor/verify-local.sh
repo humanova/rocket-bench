@@ -3,11 +3,16 @@
 # images: solutions run against the agent CLI, hidden worlds are served by the probe daemon, and
 # only tests/test.sh sees the verifier.
 #
-#   1. Binary separation   agent-side binaries contain no hidden physics and no grader
+#   1. Binary separation   agent-side binaries contain no hidden worlds and no grader
 #   2. Static lint         harbor lint --select ALL
 #   3. Calibration         oracle = 1.0, no-op = 0.0, broken submissions = 0.0 (not an error)
-#   4. Probe budget        probe 13 is refused, also after a daemon restart
-#   5. Ablations           unadapted pro bots and a parked-car squad must fail
+#   4. Probe budget        the probe after the last one is refused, also after a daemon restart
+#   5. Ablations           submissions that lack the one thing a task is about must fail:
+#                          v1.1: unadapted pro bots, a squad with parked cars
+#                          v2:   everything in harbor/ablations/<task>/
+#
+# verify-local.sh [task...] checks only the named tasks. The v1.1 and the v2 tasks run side by side, because
+# grading the former keeps one core busy and grading the latter all others.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -17,7 +22,6 @@ AGENT_BIN="${ROCKET_BENCH_AGENT_BIN:-$RELEASE/rocket-bench-agent}"
 PROBED_BIN="${ROCKET_BENCH_PROBED_BIN:-$RELEASE/rocket-bench-probed}"
 VERIFIER_BIN="${ROCKET_BENCH_BIN:-$RELEASE/rocket-bench}"
 HARBOR_VERSION="0.30.0"
-MAX_PROBES=12
 
 for bin in "$AGENT_BIN" "$PROBED_BIN" "$VERIFIER_BIN"; do
   if [ ! -x "$bin" ]; then
@@ -26,11 +30,12 @@ for bin in "$AGENT_BIN" "$PROBED_BIN" "$VERIFIER_BIN"; do
   fi
 done
 
-TASKS=(aerial-control-gauntlet rule-discovery-lunar-drift rule-discovery-crosswind squad-3v3-coordination)
+V1_TASKS=(aerial-control-gauntlet rule-discovery-lunar-drift rule-discovery-crosswind squad-3v3-coordination)
+V2_TASKS=(missing-law waggle-dance sky-courier)
+TASKS=("${V1_TASKS[@]}" "${V2_TASKS[@]}")
+if [ $# -gt 0 ]; then TASKS=("$@"); fi
 WORK="$(mktemp -d)"
 DAEMON_PID=""
-FAILURES=0
-SUMMARY=()
 
 stop_daemon() {
   if [ -n "$DAEMON_PID" ]; then
@@ -45,22 +50,16 @@ section() { printf '\n=== %s ===\n' "$1"; }
 
 # record <ok: 0|1> <description>
 record() {
-  if [ "$1" -eq 1 ]; then
-    SUMMARY+=("  [PASS] $2")
-  else
-    SUMMARY+=("  [FAIL] $2")
-    FAILURES=$((FAILURES + 1))
-  fi
-  echo "${SUMMARY[${#SUMMARY[@]} - 1]}"
+  echo "  [$([ "$1" -eq 1 ] && echo PASS || echo FAIL)] $2" | tee -a "$WORK/summary-${LANE:-0}"
 }
 
 # start_daemon <task> <state dir>: serve the task's hidden world exactly as the image does.
 start_daemon() {
+  local file
   mkdir -p "$2"
-  install -m 0600 "$SCRIPT_DIR/tasks/$1/environment/profile.json" "$2/profile.json"
+  for file in "$SCRIPT_DIR/tasks/$1/environment"/*.js*; do install -m 0600 "$file" "$2/"; done
   export ROCKET_BENCH_PROBE_SOCKET="$2/probe.sock"
-  "$PROBED_BIN" --profile-file "$2/profile.json" --count-file "$2/probes.count" \
-    --max-probes "$MAX_PROBES" 2>>"$2/probed.log" &
+  "$PROBED_BIN" --profile-file "$2/profile.json" --count-file "$2/probes.count" 2>>"$2/probed.log" &
   DAEMON_PID=$!
   local i
   for i in $(seq 100); do
@@ -97,7 +96,14 @@ expect_reward() {
 }
 
 section "1. Binary separation"
-LEAK_RE='mystery_|lunar_drift|crosswind_gale|heavy_zero_boost|eval-suite|gauntlet'
+# v1.1 worlds and grader | v2 grader | identifiers of the v2 law (ml_*) and scouts (wd_*)
+LEAK_RE='mystery_|lunar_drift|crosswind_gale|heavy_zero_boost|eval-suite|gauntlet|frontier|max_rms|min_rounds|min_beacons|(^|[^a-z0-9_])(ml|wd)_[a-z]'
+record "$(grep -qF "$LEAK_RE" "$SCRIPT_DIR/docker/Dockerfile.base" && echo 1 || echo 0)" \
+  "Dockerfile.base refuses the same strings"
+# The pattern must recognise what it is there to catch.
+for file in missing-law/environment/law.js waggle-dance/environment/scout.js waggle-dance/environment/profile.json; do
+  record "$(grep -qiE "$LEAK_RE" "$SCRIPT_DIR/tasks/$file" && echo 1 || echo 0)" "leak pattern matches $file"
+done
 for bin in "$AGENT_BIN" "$PROBED_BIN"; do
   leaks="$(strings "$bin" | grep -icE "$LEAK_RE" || true)"
   record "$([ "$leaks" -eq 0 ] && echo 1 || echo 0)" "$(basename "$bin"): $leaks verifier strings"
@@ -124,9 +130,20 @@ else
   record 0 "harbor lint"
 fi
 
-for t in "${TASKS[@]}"; do
+NOP_CONTROLS='{ throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false }'
+
+# spend_probe <task>: use one probe of the running daemon; prints its JSON reply.
+spend_probe() {
+  case "$1" in
+    missing-law) "$AGENT_BIN" probe --throw '{"pos": [0, 0, 900], "secs": 0.5}' --json ;;
+    waggle-dance) "$AGENT_BIN" probe --scout 0 --bot "$WORK/$1/nop/bot.js" --json ;;
+    *) "$AGENT_BIN" probe --scenario ball_drop --secs 0.5 --json ;;
+  esac
+}
+
+check_task() { # <task>
+  local t="$1" task="$SCRIPT_DIR/tasks/$1"
   section "3. Calibration: $t"
-  task="$SCRIPT_DIR/tasks/$t"
   state="$WORK/$t"
   hidden=0
   if [ -f "$task/environment/profile.json" ]; then
@@ -140,40 +157,51 @@ for t in "${TASKS[@]}"; do
   grep -E "EvalSuite|MATCHES" "$LAST_LOGS.log" || true
 
   mkdir -p "$state/nop" "$state/broken" "$state/noexport" "$state/empty"
-  echo 'globalThis.step = () => ({ controls: { throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false } });' >"$state/nop/bot.js"
-  echo 'var RocketBotModule = { bot: { step(obs) { return {' >"$state/broken/bot.js"
-  echo 'var RocketBotModule = { bot: {} };' >"$state/noexport/bot.js"
-  expect_reward 0.0000 "$t" "$state/nop" "no-op bot"
+  if [ "$t" = missing-law ]; then
+    submission=law.js
+    echo 'var law = { step() { return { ball: [0, 0, 0] }; } };' >"$state/nop/law.js"
+    echo 'var law = { step(s) { return {' >"$state/broken/law.js"
+    echo 'var law = {};' >"$state/noexport/law.js"
+  else
+    submission=bot.js
+    echo "globalThis.step = () => ({ controls: $NOP_CONTROLS });" >"$state/nop/bot.js"
+    echo 'var RocketBotModule = { bot: { step(obs) { return {' >"$state/broken/bot.js"
+    echo 'var RocketBotModule = { bot: {} };' >"$state/noexport/bot.js"
+  fi
+  expect_reward 0.0000 "$t" "$state/nop" "no-op"
   expect_reward 0.0000 "$t" "$state/broken" "syntax error"
   expect_reward 0.0000 "$t" "$state/noexport" "missing export"
-  expect_reward 0.0000 "$t" "$state/empty" "missing bot.js"
+  expect_reward 0.0000 "$t" "$state/empty" "missing $submission"
 
   if [ "$hidden" -eq 1 ]; then
     section "4. Probe budget: $t"
-    used="$("$AGENT_BIN" probe --status --json | python3 -c 'import json,sys; print(json.load(sys.stdin)["probes_used"])')"
-    echo "  oracle used $used of $MAX_PROBES probes"
-    for _ in $(seq $((used + 1)) "$MAX_PROBES"); do
-      "$AGENT_BIN" probe --scenario ball_drop --secs 0.5 --json >/dev/null
-    done
+    read -r used max < <("$AGENT_BIN" probe --status --json |
+      python3 -c 'import json,sys; r=json.load(sys.stdin); print(r["probes_used"], r["max_probes"])')
+    echo "  oracle used $used of $max probes"
+    record "$(grep -qE "[^0-9]$max [a-z]+ in total" "$task/instruction.md" && echo 1 || echo 0)" \
+      "$t: the instruction states the budget of $max"
+    for _ in $(seq $((used + 1)) "$max"); do spend_probe "$t" >/dev/null; done
     for when in "" " after a daemon restart"; do
       if [ -n "$when" ]; then
         stop_daemon
         start_daemon "$t" "$state"
       fi
       rc=0
-      "$AGENT_BIN" probe --scenario ball_drop --secs 0.5 --json >"$WORK/p13.json" 2>/dev/null || rc=$?
-      ok="$(python3 - "$WORK/p13.json" "$rc" <<'PY'
+      spend_probe "$t" >"$state/refused.json" 2>/dev/null || rc=$?
+      ok="$(python3 - "$state/refused.json" "$rc" "$max" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))
-print(int(sys.argv[2] == "3" and r["error"]["code"] == "budget_exhausted" and "samples" not in r and r["probes_used"] == 12))
+print(int(sys.argv[2] == "3" and r["error"]["code"] == "budget_exhausted" and "samples" not in r and r["probes_used"] == int(sys.argv[3])))
 PY
 )"
-      record "$ok" "$t: probe 13 refused$when (exit $rc)"
+      record "$ok" "$t: probe $((max + 1)) refused$when (exit $rc)"
     done
     mode="$(python3 -c 'import os,sys; print(oct(os.stat(sys.argv[1]).st_mode & 0o777))' "$state/probes.count")"
     record "$([ "$mode" = "0o600" ] && echo 1 || echo 0)" "$t: probe counter is private ($mode)"
     stop_daemon
+  fi
 
+  if [[ "$t" == rule-discovery-* ]]; then
     section "5. Ablation: unadapted pro bots on $t"
     # They are handed the oracle's correct physics report, so only the drills can fail them.
     for bot in "$REPO_ROOT"/bots/pro-*/dist/bot.js; do
@@ -185,26 +213,62 @@ PY
       grep -oE "Drills [0-9]+/[0-9]+" "$LAST_LOGS.log" | sed 's/^/         /'
     done
   fi
-done
 
-section "5. Ablation: one attacker + two parked cars"
-t=squad-3v3-coordination
-mkdir -p "$WORK/parked"
-cat "$SCRIPT_DIR/tasks/$t/solution/oracle_bot.js" "$SCRIPT_DIR/ablations/parked_cars.js" >"$WORK/parked/bot.js"
-expect_reward 0.0000 "$t" "$WORK/parked" "parked-car squad"
-grep -E "MATCHES|not participating" "$LAST_LOGS.log" || true
-only_floors="$(python3 - "$LAST_LOGS/diagnostics.json" <<'PY'
+  if [ -d "$SCRIPT_DIR/ablations/$t" ]; then
+    section "5. Ablations: $t"
+    for file in "$SCRIPT_DIR/ablations/$t"/*.js; do
+      name="$(basename "$file" .js)"
+      mkdir -p "$state/ablation-$name"
+      cp "$file" "$state/ablation-$name/$submission"
+      expect_reward 0.0000 "$t" "$state/ablation-$name" "$name"
+      grep -oE "Drills [0-9]+/[0-9]+" "$LAST_LOGS.log" | sed 's/^/         /'
+    done
+  fi
+
+  if [ "$t" = squad-3v3-coordination ]; then
+    section "5. Ablation: one attacker + two parked cars"
+    mkdir -p "$WORK/parked"
+    cat "$SCRIPT_DIR/tasks/$t/solution/oracle_bot.js" "$SCRIPT_DIR/ablations/parked_cars.js" >"$WORK/parked/bot.js"
+    expect_reward 0.0000 "$t" "$WORK/parked" "parked-car squad"
+    grep -E "MATCHES|not participating" "$LAST_LOGS.log" || true
+    only_floors="$(python3 - "$LAST_LOGS/diagnostics.json" <<'PY'
 import json, sys
 reasons = json.load(open(sys.argv[1]))["failure_reasons"]
 print(int(len(reasons) == 2 and all("not participating" in r for r in reasons)))
 PY
 )"
-record "$only_floors" "$t: the participation floors are what catches it"
+    record "$only_floors" "$t: the participation floors are what catches it"
+  fi
+}
+
+# lane <number> <task...>: check tasks one after the other. Runs as a subshell.
+lane() {
+  LANE="$1"
+  shift
+  trap stop_daemon EXIT
+  for t in "$@"; do check_task "$t"; done
+}
+
+warmup=() frontier=()
+for t in "${TASKS[@]}"; do
+  if grep -q '^tier = "v2"' "$SCRIPT_DIR/tasks/$t/task.toml"; then frontier+=("$t"); else warmup+=("$t"); fi
+done
+# In the background, because `set -e` would be off inside `(lane ...) || ...`.
+(lane 1 ${warmup[@]+"${warmup[@]}"}) &
+warmup_pid=$!
+(lane 2 ${frontier[@]+"${frontier[@]}"}) >"$WORK/frontier.log" 2>&1 &
+frontier_pid=$!
+trap 'kill "$warmup_pid" "$frontier_pid" 2>/dev/null; exit 130' INT TERM
+wait "$warmup_pid" || record 0 "the checks of the v1.1 tasks stopped early"
+wait "$frontier_pid" || record 0 "the checks of the v2 tasks stopped early"
+cat "$WORK/frontier.log"
 
 section "Summary"
-printf '%s\n' "${SUMMARY[@]}"
-if [ "$FAILURES" -gt 0 ]; then
-  echo "FAILED: $FAILURES check(s)" >&2
+cat "$WORK"/summary-*
+checks="$(cat "$WORK"/summary-* | wc -l | tr -d ' ')"
+failures="$(cat "$WORK"/summary-* | grep -c '^  \[FAIL\]' || true)"
+if [ "$failures" -gt 0 ]; then
+  echo "FAILED: $failures of $checks checks" >&2
   exit 1
 fi
-echo "ALL ${#SUMMARY[@]} CHECKS PASSED"
+echo "ALL $checks CHECKS PASSED in $((SECONDS / 60)) min $((SECONDS % 60)) s"

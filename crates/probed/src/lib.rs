@@ -6,6 +6,9 @@
 //! hidden constants and no graded drills.
 
 use anyhow::{Context as _, Result, bail, ensure};
+use rocket_bench_runtime::JsLaw;
+use rocket_bench_sim::forage::{load_scout, run_forage};
+use rocket_bench_sim::lab::{SensorNoise, Throw, observe, run_throw};
 use rocket_bench_sim::probe_wire::{
     BotPayload, MAX_REQUEST_BYTES, ProbeError, ProbeErrorCode, ProbeReply, ProbeRequest,
 };
@@ -37,24 +40,102 @@ const WORKER_STACK: usize = 16 * 1024 * 1024;
 #[serde(deny_unknown_fields)]
 pub struct WorldProfile {
     pub world_id: String,
+    /// Probes this world grants; [`DEFAULT_MAX_PROBES`] if absent.
+    #[serde(default)]
+    pub max_probes: Option<u32>,
+    #[serde(default)]
     pub physics: MutatorSpec,
+    #[serde(default)]
+    pub experiment: Experiment,
 }
 
-impl WorldProfile {
-    /// Read a profile, refusing files that anyone but their owner could read.
-    pub fn read_private(path: &Path) -> Result<Self> {
-        let mode = fs::metadata(path)
-            .with_context(|| format!("Reading world profile {}", path.display()))?
-            .permissions()
-            .mode();
-        ensure!(
-            mode & 0o077 == 0,
-            "{} is accessible to other users (mode {:o}); it must be 0600",
-            path.display(),
-            mode & 0o777
-        );
-        serde_json::from_str(&fs::read_to_string(path)?)
-            .with_context(|| format!("Parsing world profile {}", path.display()))
+/// What a probe of this world is.
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Experiment {
+    /// Roll out a named scenario under the world's physics.
+    #[default]
+    Scenario,
+    /// Throw the ball under an extra law and measure its flight with imperfect sensors.
+    Lab {
+        /// Script in the directory of the profile.
+        law_file: String,
+        noise: SensorNoise,
+        /// Makes the noise unpredictable to someone who knows the generator.
+        salt: u64,
+    },
+    /// Play a foraging game with one of several scouts.
+    Village {
+        /// Script in the directory of the profile, shared by all scouts.
+        scout_file: String,
+        salt: u64,
+        /// What makes each scout different; handed to the script unread.
+        scouts: Vec<serde_json::Value>,
+    },
+}
+
+/// Read a file, refusing one that anyone but its owner could read.
+fn read_private(path: &Path) -> Result<String> {
+    let mode = fs::metadata(path)
+        .with_context(|| format!("Reading {}", path.display()))?
+        .permissions()
+        .mode();
+    ensure!(
+        mode & 0o077 == 0,
+        "{} is accessible to other users (mode {:o}); it must be 0600",
+        path.display(),
+        mode & 0o777
+    );
+    Ok(fs::read_to_string(path)?)
+}
+
+/// A hidden world, loaded and checked.
+#[derive(Debug, Clone)]
+pub struct World {
+    pub max_probes: u32,
+    physics: MutatorSpec,
+    experiment: Experiment,
+    /// Contents of the experiment's script.
+    script: String,
+}
+
+impl From<MutatorSpec> for World {
+    fn from(physics: MutatorSpec) -> Self {
+        Self { max_probes: DEFAULT_MAX_PROBES, physics, experiment: Experiment::Scenario, script: String::new() }
+    }
+}
+
+impl World {
+    /// Load a profile and the script it names. All files must be private to their owner.
+    pub fn read(path: &Path) -> Result<Self> {
+        let profile: WorldProfile = serde_json::from_str(&read_private(path)?)
+            .with_context(|| format!("Parsing world profile {}", path.display()))?;
+        let read_script = |name: &str| {
+            ensure!(Path::new(name).file_name() == Some(name.as_ref()), "'{name}' must be a plain file name");
+            read_private(&path.with_file_name(name))
+        };
+        // Load everything once, so that a broken world stops the daemon and not the first probe.
+        let script = match &profile.experiment {
+            Experiment::Scenario => String::new(),
+            Experiment::Lab { law_file, .. } => {
+                let src = read_script(law_file)?;
+                JsLaw::from_source(&src)?;
+                src
+            }
+            Experiment::Village { scout_file, scouts, .. } => {
+                let src = read_script(scout_file)?;
+                for traits in scouts {
+                    load_scout(&src, traits)?;
+                }
+                src
+            }
+        };
+        Ok(Self {
+            max_probes: profile.max_probes.unwrap_or(DEFAULT_MAX_PROBES),
+            physics: profile.physics,
+            experiment: profile.experiment,
+            script,
+        })
     }
 }
 
@@ -116,21 +197,33 @@ impl Budget {
             max_probes: self.max,
             error: None,
             report: None,
+            throw: None,
+            visit: None,
         }
     }
 }
 
+type Refusal = (ProbeErrorCode, String);
+
+fn bad(e: anyhow::Error) -> Refusal {
+    (ProbeErrorCode::BadRequest, format!("{e:#}"))
+}
+
+fn internal(e: anyhow::Error) -> Refusal {
+    (ProbeErrorCode::Internal, format!("{e:#}"))
+}
+
 pub struct Daemon {
-    world: MutatorSpec,
+    world: World,
     /// Held for the whole probe: requests are served one at a time.
     budget: Mutex<Budget>,
 }
 
 impl Daemon {
-    pub fn new(world: MutatorSpec, count_file: &Path, max_probes: u32) -> Result<Self> {
+    pub fn new(world: impl Into<World>, count_file: &Path, max_probes: u32) -> Result<Self> {
         ensure_rocketsim_initialized();
         Ok(Self {
-            world,
+            world: world.into(),
             budget: Mutex::new(Budget::open(count_file, max_probes)?),
         })
     }
@@ -139,39 +232,77 @@ impl Daemon {
     pub fn handle(&self, req: ProbeRequest) -> ProbeReply {
         // A panicking probe has already been charged, so its budget state is still valid.
         let mut budget = self.budget.lock().unwrap_or_else(PoisonError::into_inner);
-        let ProbeRequest::Probe { scenario, secs, bot } = req else {
+        if matches!(req, ProbeRequest::Status) {
             return budget.reply();
-        };
-        let outcome = catch_unwind(AssertUnwindSafe(|| {
-            self.probe(&mut budget, &scenario, secs, bot.as_ref())
-        }))
-        .unwrap_or_else(|_| Err((ProbeErrorCode::Internal, "the probe crashed".into())));
+        }
+        let mut answer = budget.reply();
+        let outcome =
+            catch_unwind(AssertUnwindSafe(|| self.probe(&mut budget, req, &mut answer)))
+                .unwrap_or_else(|_| Err((ProbeErrorCode::Internal, "the probe crashed".into())));
         let mut reply = budget.reply();
         match outcome {
-            Ok(report) => reply.report = Some(report),
+            Ok(()) => (reply.report, reply.throw, reply.visit) = (answer.report, answer.throw, answer.visit),
             Err((code, message)) => reply.error = Some(ProbeError { code, message }),
         }
         reply
     }
 
-    fn probe(
+    fn probe(&self, budget: &mut Budget, req: ProbeRequest, out: &mut ProbeReply) -> Result<(), Refusal> {
+        if budget.exhausted() {
+            return Err((
+                ProbeErrorCode::BudgetExhausted,
+                format!(
+                    "Probe budget exhausted ({}/{} used). Local practice is still unlimited.",
+                    budget.used, budget.max
+                ),
+            ));
+        }
+        match (req, &self.world.experiment) {
+            (ProbeRequest::Probe { scenario, secs, bot }, Experiment::Scenario) => {
+                out.report = Some(self.scenario(budget, &scenario, secs, bot.as_ref())?);
+            }
+            (ProbeRequest::Throw { throw }, Experiment::Lab { noise, salt, .. }) => {
+                throw.validate().map_err(bad)?;
+                out.throw = Some(self.throw(budget, &throw, noise, *salt)?);
+            }
+            (ProbeRequest::Visit { scout, seed, bot }, Experiment::Village { salt, scouts, .. }) => {
+                let traits = scouts.get(scout).ok_or_else(|| {
+                    bad(anyhow::anyhow!("no scout {scout}; they are numbered 0 to {}", scouts.len().max(1) - 1))
+                })?;
+                let bot = bot.load().map_err(bad)?;
+                budget.charge().map_err(internal)?;
+                let scout = load_scout(&self.world.script, traits).map_err(internal)?;
+                let (mut report, _) = run_forage(seed, *salt, bot, Box::new(scout)).map_err(internal)?;
+                report.scout_errors = None;
+                out.visit = Some(report);
+            }
+            _ => return Err(bad(anyhow::anyhow!("this world does not offer that kind of probe"))),
+        }
+        Ok(())
+    }
+
+    fn throw(
+        &self,
+        budget: &mut Budget,
+        throw: &Throw,
+        noise: &SensorNoise,
+        salt: u64,
+    ) -> Result<rocket_bench_sim::lab::ThrowReport, Refusal> {
+        budget.charge().map_err(internal)?;
+        let mut law = JsLaw::from_source(&self.world.script).map_err(internal)?;
+        let mut report = run_throw(&self.world.physics, Some(&mut law), throw).map_err(internal)?;
+        observe(&mut report, noise, salt ^ (u64::from(budget.used) << 32));
+        Ok(report)
+    }
+
+    fn scenario(
         &self,
         budget: &mut Budget,
         scenario: &str,
         secs: f32,
         bot: Option<&BotPayload>,
-    ) -> std::result::Result<TrajectoryReport, (ProbeErrorCode, String)> {
-        if budget.exhausted() {
-            return Err((
-                ProbeErrorCode::BudgetExhausted,
-                format!(
-                    "Probe budget exhausted ({}/{} used). `simulate` is still unlimited.",
-                    budget.used, budget.max
-                ),
-            ));
-        }
+    ) -> Result<TrajectoryReport, Refusal> {
         // Everything that can be wrong with the request is checked before charging for it.
-        let bad = |e: anyhow::Error| (ProbeErrorCode::BadRequest, format!("{e:#}"));
         let start = scenario_start(scenario).map_err(bad)?;
         if !(MIN_PROBE_SECS..=MAX_PROBE_SECS).contains(&secs) {
             return Err((
@@ -183,10 +314,8 @@ impl Daemon {
             Some(payload) => payload.load().map_err(bad)?,
             None => Box::new(IdleBot) as _,
         };
-
-        let internal = |e: anyhow::Error| (ProbeErrorCode::Internal, format!("{e:#}"));
         budget.charge().map_err(internal)?;
-        run_trajectory(&self.world, scenario, &start, secs, bot.as_mut()).map_err(internal)
+        run_trajectory(&self.world.physics, scenario, &start, secs, bot.as_mut()).map_err(internal)
     }
 
     fn serve_connection(&self, mut stream: UnixStream) -> Result<()> {
@@ -215,7 +344,7 @@ impl Daemon {
     ///
     /// The socket is claimed before the counter is opened, so a second daemon started by mistake
     /// exits without ever touching the budget.
-    pub fn run(world: MutatorSpec, socket: &Path, count_file: &Path, max_probes: u32) -> Result<()> {
+    pub fn run(world: impl Into<World>, socket: &Path, count_file: &Path, max_probes: u32) -> Result<()> {
         let listener = bind(socket)?;
         let daemon = Arc::new(Self::new(world, count_file, max_probes)?);
         eprintln!("probe daemon listening on {}", socket.display());
@@ -367,12 +496,116 @@ mod tests {
     fn world_readable_profiles_are_refused() {
         let dir = temp_dir("perm");
         let p = dir.join("profile.json");
-        let want = WorldProfile { world_id: "w".into(), physics: world() };
+        let want = WorldProfile {
+            world_id: "w".into(),
+            max_probes: None,
+            physics: world(),
+            experiment: Experiment::Scenario,
+        };
         fs::write(&p, serde_json::to_string(&want).unwrap()).unwrap();
         fs::set_permissions(&p, Permissions::from_mode(0o644)).unwrap();
-        assert!(WorldProfile::read_private(&p).is_err());
+        assert!(World::read(&p).is_err());
         fs::set_permissions(&p, Permissions::from_mode(0o600)).unwrap();
-        assert_eq!(WorldProfile::read_private(&p).unwrap(), want);
+        assert_eq!(World::read(&p).unwrap().physics, want.physics);
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    /// Write a world with a script next to it, both private.
+    fn write_world(dir: &Path, experiment: serde_json::Value, script: &str) -> PathBuf {
+        let p = dir.join("profile.json");
+        let profile = serde_json::json!({ "world_id": "w", "max_probes": 4, "experiment": experiment });
+        for (path, text) in [(&p, profile.to_string()), (&dir.join("x.js"), script.to_string())] {
+            fs::write(path, text).unwrap();
+            fs::set_permissions(path, Permissions::from_mode(0o600)).unwrap();
+        }
+        p
+    }
+
+    fn daemon(dir: &Path, profile: &Path) -> Daemon {
+        let world = World::read(profile).unwrap();
+        let max = world.max_probes;
+        Daemon::new(world, &dir.join("count"), max).unwrap()
+    }
+
+    const LAW: &str = "var law = { step(s) { return { ball: [777, 0, 0], debug: { zz_secret: 1 } }; } };";
+    const SCOUT: &str = "globalThis.step = (o) => { if (TRAITS.zz_faulty) throw new Error('zz_secret'); \
+        return { controls: { throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, boost: false, handbrake: false }, \
+        intent: { role: 'zz_secret', label: 'zz_secret' } }; };";
+
+    fn lab() -> serde_json::Value {
+        serde_json::json!({ "lab": { "law_file": "x.js", "salt": 5, "noise": { "pos": 2.0, "vel": 5.0, "spin": 0.1 } } })
+    }
+
+    fn village() -> serde_json::Value {
+        serde_json::json!({ "village": { "scout_file": "x.js", "salt": 5, "scouts": [{}, { "zz_faulty": true }] } })
+    }
+
+    fn throw(z: f32) -> ProbeRequest {
+        let throw = serde_json::from_value(serde_json::json!({ "pos": [0, 0, z], "secs": 1.0 })).unwrap();
+        ProbeRequest::Throw { throw }
+    }
+
+    fn visit(scout: usize, source: &str) -> ProbeRequest {
+        ProbeRequest::Visit { scout, seed: 1, bot: BotPayload::Js { source: source.into() } }
+    }
+
+    #[test]
+    fn labs_measure_throws_without_saying_anything_about_the_law() {
+        let dir = temp_dir("lab");
+        let d = daemon(&dir, &write_world(&dir, lab(), LAW));
+        for (bad, why) in [(throw(5.0), "inside the arena"), (probe("ball_drop", None), "kind of probe"), (visit(0, SCOUT), "kind of probe")] {
+            let r = d.handle(bad);
+            assert_eq!((code(&r), r.probes_used, r.max_probes), (Some(ProbeErrorCode::BadRequest), 0, 4));
+            assert!(r.error.unwrap().message.contains(why));
+        }
+        let (a, b) = (d.handle(throw(900.0)), d.handle(throw(900.0)));
+        assert_eq!((code(&b), b.probes_used), (None, 2));
+        assert!(!serde_json::to_string(&a).unwrap().contains("zz_"), "the law's own words must stay inside");
+        let (a, b) = (a.throw.unwrap(), b.throw.unwrap());
+        assert!((700.0..850.0).contains(&a.samples[30].vel[0]), "the law acts: {:?}", a.samples[30]);
+        assert_ne!(a.samples[9].pos, b.samples[9].pos, "repeating a throw has to average the noise out");
+        // A restarted daemon continues the budget and with it the noise.
+        let d = daemon(&dir, &dir.join("profile.json"));
+        let c = d.handle(throw(900.0));
+        assert_eq!(c.probes_used, 3);
+        assert_ne!(c.throw.unwrap().samples[9].pos, a.samples[9].pos);
+        d.handle(throw(900.0));
+        let r = d.handle(throw(900.0));
+        assert_eq!((code(&r), r.throw.is_none()), (Some(ProbeErrorCode::BudgetExhausted), true));
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn villages_show_games_and_nothing_else() {
+        let dir = temp_dir("village");
+        let d = daemon(&dir, &write_world(&dir, village(), SCOUT));
+        let idle = "globalThis.step = () => ({});";
+        for bad in [visit(2, idle), visit(0, "syntax error("), throw(900.0)] {
+            let r = d.handle(bad);
+            assert_eq!((code(&r), r.probes_used), (Some(ProbeErrorCode::BadRequest), 0));
+        }
+        for scout in [0, 1] {
+            let r = d.handle(visit(scout, idle));
+            assert_eq!((code(&r), r.probes_used), (None, scout as u32 + 1));
+            let text = serde_json::to_string(&r).unwrap();
+            assert!(!text.contains("zz_") && !text.contains("scout_errors") && !text.contains("intent"));
+            assert_eq!(r.visit.unwrap().rounds.len(), 12);
+        }
+        fs::remove_dir_all(dir).unwrap();
+    }
+
+    #[test]
+    fn scripts_must_be_private_present_and_valid() {
+        let dir = temp_dir("script");
+        let p = write_world(&dir, lab(), LAW);
+        assert!(World::read(&p).is_ok());
+        fs::set_permissions(dir.join("x.js"), Permissions::from_mode(0o644)).unwrap();
+        assert!(World::read(&p).unwrap_err().to_string().contains("accessible to other users"));
+        for script in ["var law = {", "var law = {};"] {
+            assert!(World::read(&write_world(&dir, lab(), script)).is_err(), "{script}");
+        }
+        let elsewhere = serde_json::json!({ "village": { "scout_file": "../x.js", "salt": 1, "scouts": [] } });
+        assert!(World::read(&write_world(&dir, elsewhere, SCOUT)).is_err());
         fs::remove_dir_all(dir).unwrap();
     }
 }

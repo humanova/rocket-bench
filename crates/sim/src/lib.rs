@@ -5,6 +5,10 @@
 
 pub mod arena_mesh;
 pub mod convert;
+pub mod courier;
+pub mod episode;
+pub mod forage;
+pub mod lab;
 pub mod match_runner;
 pub mod mutators;
 pub mod probe_wire;
@@ -14,6 +18,10 @@ pub mod stepper;
 
 pub use arena_mesh::{
     UU_TO_BT, encode_cmf_bullet, ensure_rocketsim_initialized, generate_arena_mesh,
+};
+pub use episode::{
+    BallStart, CarStart, EpisodeFrame, EpisodeStart, EpisodeTrace, GameView, NoReferee, Referee,
+    run_episode,
 };
 pub use match_runner::{BotSlot, MatchConfig, build_diagnostics, run_match};
 pub use mutators::{MutatorSpec, PhysicsConstants, apply_mutators};

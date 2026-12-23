@@ -49,6 +49,17 @@ export interface ReplayFrame {
   ball_ang_vel: Vec3;
   cars: CarFrame[];
   pad_active_mask: number;
+  /** Task-specific points of interest (v2 replays). Absent in ordinary matches. */
+  markers?: Marker[];
+}
+
+export type MarkerKind = "target" | "place" | "ghost" | "accent";
+
+export interface Marker {
+  pos: Vec3;
+  /** Unreal units. */
+  radius: number;
+  kind: MarkerKind;
 }
 
 export interface PadStatic {

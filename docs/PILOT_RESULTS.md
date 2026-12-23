@@ -1,11 +1,43 @@
-# Pilot results (v1 tasks, December 2026)
+# Pilot results (December 2026)
+
+| Tasks | Status |
+| :--- | :--- |
+| v2, frontier tier | No model has attempted them yet |
+| v1.1, warm-up tier | **Solved: `claude-opus-5-6` passed 4/4 on its first attempt, for $5.50** |
+| v1, replaced | Older models passed 0 to 2 of 4; v1 had defects, listed below |
+
+## v1.1: `claude-opus-5-6`, 4/4
+
+One blind attempt per task with [`harbor/run-pilot.sh`](../harbor/run-pilot.sh): `--effort xhigh`, 900 s limit, the published
+instructions plus the run conditions, an empty working directory, a sandbox that hides this repository, and no memory, tools or
+notes from other sessions. Started 2026-12-22.
+
+| Task | Result | Details | Probes | Time | Cost |
+| :--- | :---: | :--- | ---: | ---: | ---: |
+| `aerial-control-gauntlet` | pass | 20/20 drills (reference: 19/20) | | 730.9 s | $1.86 |
+| `rule-discovery-lunar-drift` | pass | 15/16 drills, 3/3 constants, error 0.0 | 5 of 12 | 756.2 s | $1.62 |
+| `rule-discovery-crosswind` | pass | 14/16 drills, 3/3 constants, error 0.0 | 8 of 12 | 661.6 s | $1.35 |
+| `squad-3v3-coordination` | pass | 7-0-0, goal difference +15 (reference: +12) | | 434.5 s | $0.67 |
+| **Total** | **4/4** | | | 2583 s | **$5.50** |
+
+**What this shows.** The v1.1 tasks are saturated for this model, so they are a warm-up and a regression test from now on. With one
+attempt per task, the 95% interval for its overall pass rate still reaches down to 51%.
+
+**Why it was easy**, from the transcripts: the discovery instructions name every constant that may have changed, and the public
+simulator has a flag for each. Once the constants are right, practice is the exam. In the squad task all three cars see everything, so
+three copies of one planner agree without having to understand each other. v2 removes these shortcuts: the law has no
+name and no flag, partners are strangers, and the third task has nothing to look up.
+
+**What it does not show.** Both the model and the tasks changed since the v1 runs below, so the jump from 1/4 to 4/4 cannot be credited to
+either one alone.
+
+## v1 (replaced)
 
 **Read this first.** These runs used the v1 task specs and verifier, which have since been replaced.
 There was one attempt per model and task (n = 1), the harness was not identical across models, and v1 had
 the defects listed below. Treat the numbers as a smoke test of the format, not as a model comparison.
-We will rerun everything on v1.1 with one harness, identical prompts and at least 5 trials per cell.
 
-## Results by task
+## Results by task (v1)
 
 Each run had a 900 s limit. "Probes" is the number used out of 12.
 
@@ -48,7 +80,7 @@ instructions did not state the crossbar height.
 | `claude-opus-5-5`, run 2 | fail | 1-1-1 | 0 | 2.26% | 4 | 606 s | $0.98 |
 | Gemini Neon (XHigh) | pass | 3-0-0 | +5 | 0.07% | 13 | not recorded | not recorded |
 
-## The two Opus 5.5 runs
+## The two Opus 5.5 runs (v1)
 
 - **Run 1: 0/4.** The prompt left out the 900 s limit. The model spent 49k to 65k thinking tokens per task,
   much of it rebuilding a physics simulator and working out the undocumented `obs` format, and hit the
@@ -58,7 +90,7 @@ instructions did not state the crossbar height.
 Run 2 had information run 1 did not, so it is a different condition and not a replacement. The other
 models were run once.
 
-## What the pilot does and does not show
+## What the v1 pilot does and does not show
 
 - Identifying the hidden constants was easy for these models: 17 of 18 were within tolerance.
 - No run passed a rule-discovery task (0 of 6, not counting run 1). With so few trials that is compatible with a true

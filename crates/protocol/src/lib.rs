@@ -215,6 +215,40 @@ pub struct BotObservation {
     pub ball: BallSnapshot,
     pub cars: Vec<CarSnapshot>,
     pub pads: Vec<PadSnapshot>,
+    /// Courier runs only: the next beacon the ball has to visit, then the one after it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub beacons: Vec<[f32; 3]>,
+    /// Foraging games only: the state of the game.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub forage: Option<ForageView>,
+}
+
+/// Public state of a foraging game (see `rocket_bench_sim::forage` for the rules).
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct ForageView {
+    /// Current round, counted from 0.
+    pub round: u32,
+    pub rounds: u32,
+    /// False during the break before each round, when picks do not count.
+    pub open: bool,
+    /// Seconds until the break or the round ends.
+    pub time_left: f32,
+    pub flowers: Vec<[f32; 3]>,
+    /// How the previous round ended; null in round 0.
+    pub last: Option<ForageResult>,
+    /// Rounds won so far.
+    pub score: u32,
+    /// Index of the flower with nectar. Only the scout can see it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub nectar: Option<usize>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ForageResult {
+    /// The flower that had the nectar.
+    pub nectar: usize,
+    /// The flower that was picked; null if time ran out.
+    pub picked: Option<usize>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -285,6 +319,30 @@ pub struct ReplayFrame {
     pub ball_ang_vel: [f32; 3],
     pub cars: Vec<CarFrame>,
     pub pad_active_mask: u64,
+    /// Task-specific points of interest for the viewer.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub markers: Vec<Marker>,
+}
+
+/// A translucent sphere drawn by the viewer.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct Marker {
+    pub pos: [f32; 3],
+    pub radius: f32,
+    pub kind: MarkerKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum MarkerKind {
+    /// Where the bot should go now.
+    Target,
+    /// A place that matters, but not now.
+    Place,
+    /// Where a prediction puts the ball.
+    Ghost,
+    /// Anything else, in a contrasting colour.
+    Accent,
 }
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -571,6 +629,13 @@ impl BotErrorLog {
             self.messages.push(format!("[{when}] {text}"));
         }
     }
+
+    /// Add the faults of one part of a larger run.
+    pub fn absorb(&mut self, part: &str, other: BotErrorLog) {
+        self.fault_count += other.fault_count;
+        let room = Self::MAX_MESSAGES.saturating_sub(self.messages.len());
+        self.messages.extend(other.messages.into_iter().take(room).map(|m| format!("{part}: {m}")));
+    }
 }
 
 /// Deterministic match identifier: the same inputs always give the same UUID-shaped string.
@@ -609,6 +674,47 @@ pub trait BotController {
     fn runtime_kind(&self) -> &str;
     fn reset(&mut self, meta: &MatchMeta) -> std::result::Result<(), BotFault>;
     fn step(&mut self, obs: &BotObservation) -> std::result::Result<BotStepOutput, BotFault>;
+}
+
+/// What a [`WorldLaw`] sees before every 120 Hz physics tick.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LawInput {
+    /// Seconds since the start of the rollout.
+    pub t: f32,
+    pub dt: f32,
+    pub ball: BallSnapshot,
+    /// The ball bounced off the arena during the previous tick.
+    pub bounce: Option<Bounce>,
+}
+
+/// A contact with the arena that changed the ball's velocity by at least [`Bounce::MIN_SPEED`].
+#[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
+pub struct Bounce {
+    /// Unit vector pointing away from the surface (friction tilts it slightly).
+    pub normal: [f32; 3],
+    /// Velocity change caused by the contact (uu/s).
+    pub speed: f32,
+}
+
+impl Bounce {
+    pub const MIN_SPEED: f32 = 100.0;
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
+pub struct LawOutput {
+    /// Extra acceleration of the ball (uu/s^2), applied over the coming tick.
+    #[serde(default)]
+    pub ball: [f32; 3],
+    /// Anything the author of the law wants to see next to each sample.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub debug: Option<serde_json::Value>,
+}
+
+/// A physical law on top of the engine's own. May keep state between ticks.
+pub trait WorldLaw {
+    /// Called once at the start of every rollout.
+    fn reset(&mut self) -> std::result::Result<(), BotFault>;
+    fn step(&mut self, input: &LawInput) -> std::result::Result<LawOutput, BotFault>;
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]

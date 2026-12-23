@@ -4,9 +4,11 @@
 
 [dataset]
 name = "rocket-bench/cyber-physical-suite"
-version = "1.1.0"
-description = "Cyber-Physical AI Benchmark: Interactive Physics Rule Discovery, 3D Deterministic Control, and Multi-Agent 3v3 Coordination on RocketSim (120 Hz Bullet3)."
+version = "2.0.0"
+description = "Agents build the brain, a deterministic 120 Hz physics engine (RocketSim) is the judge. Three frontier tasks (discover an unnamed law of nature, understand unknown partners, contact-rich flight) and four warm-up tasks."
 keywords = [
+    "scientific-discovery",
+    "ad-hoc-teamwork",
     "interactive-rule-discovery",
     "cyber-physical-control",
     "multi-agent-coordination",
@@ -16,6 +18,22 @@ keywords = [
 
 [[dataset.authors]]
 name = "rocket-bench"
+
+# v2: frontier tier
+
+[[tasks]]
+name = "rocket-bench/missing-law"
+path = "tasks/missing-law"
+
+[[tasks]]
+name = "rocket-bench/waggle-dance"
+path = "tasks/waggle-dance"
+
+[[tasks]]
+name = "rocket-bench/sky-courier"
+path = "tasks/sky-courier"
+
+# v1.1: public warm-up tier
 
 [[tasks]]
 name = "rocket-bench/aerial-control-gauntlet"

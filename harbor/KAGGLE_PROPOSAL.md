@@ -1,55 +1,70 @@
 # Kaggle Benchmark Fund proposal: `rocket-bench`
 
-**System identification, 3D control and multi-agent coordination, graded by a physics simulator**
+**Discovery, understanding others, and control through contact, graded by a physics simulator**
 
 - **Track:** Kaggle Benchmarks, Partnerships Track
 - **Format:** Harbor 0.30 tasks (`schema_version = "1.4"`), separate verifier container, no network, non-root agent
 - **License:** MIT for the engine and public tasks. Third-party licenses are in [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES)
-- **Status:** 4 working proof-of-concept tasks (v1.1). Lint clean; reference solutions score 1.0 and a parked car 0.0 in the
-  Docker-free verification. Container runs and the v1.1 model rerun are still to do (section 5)
+- **Status:** 7 working tasks. The 4 warm-up tasks (v1.1) pass everything in containers on linux/amd64: image builds, isolation, refused
+  extra probes, oracle 1.0, no-op 0.0. The 3 frontier tasks (v2) pass the same checks natively; their first container run and their first
+  model runs are still to come (section 5)
+- **Request:** **$53,440** over 16 weeks at 20 hours per week, paid in three milestones (section 8)
 - **Legal owner / contracting party:** Individual — Emir Erbasan (`humanova`), Istanbul, Türkiye (full street address and signatory documentation provided upon award)
-- **Maintainer and contact:** Emir Erbasan (`humanova`), creator & lead maintainer, `emir@erbasan.me`, 20 hrs/week during the 12-week build (plus ongoing post-launch maintenance)
+- **Maintainer and contact:** Emir Erbasan (`humanova`), creator & lead maintainer, `emir@erbasan.me`
 
 ---
 
-## 1. What it measures
+## 1. Why this, why now
 
-Models are good at writing code and at reasoning about physics on paper. `rocket-bench` asks for both in a closed loop: run
-experiments in an unfamiliar world, infer its laws, and write a controller that works under them on situations it has
-not seen. The simulator grades the result, so there is no LLM or human judge.
+Opus 5.6 solved our first version for $5.50, and we published that. Four tasks, one blind attempt each, all passed. The reasons are
+instructive: the instructions *named* the constants to find, the simulator had a flag for each of them, and three copies of one
+planner coordinate without having to understand each other.
 
-We pitch this as **system identification plus closed-loop code synthesis**. We do not claim that scores predict
-performance on real robots or vehicles; we have no evidence for that.
+So the second version asks for what those tasks left out:
 
-It addresses three areas of the Request for Benchmarks:
+1. **Discovery without a hypothesis class.** Something acts on the ball that the simulator does not know. Nobody says what kind of thing it is.
+2. **Understanding strangers.** A partner knows what you need and can only tell you by driving. What it means depends on context, and you are
+   graded with partners you have never met.
+3. **Control through contact, for a long time.** Balance a ball on a flying car for 45 seconds, where every touch disturbs the next.
 
-1. **Games and 3D, interactive rule discovery.** The agent gets at most 12 experiments in a world with changed physics, then is graded on
-   16 unseen drills there.
-2. **Physical engineering, simulation.** Shooting, saving and aerial control in a 120 Hz rigid-body simulation.
-3. **Agentic behaviour, multi-agent coordination.** One program runs in three isolated sandboxes and has to coordinate from
-   observations alone.
+The simulator grades everything. There is no LLM or human judge, grading needs only CPUs and takes from seconds to a few minutes, and
+every run can be watched in a browser.
 
-## 2. The four tasks
+We do not claim that scores predict performance on real robots, or in real science or teamwork. We have no evidence for that.
 
-| Task | Submission | Pass condition | Reference | Parked car | Unadapted `pro-*` bots |
-| :--- | :--- | :--- | :---: | :---: | :---: |
-| `aerial-control-gauntlet` | controller | 17/20 drills, 4/5 in open net, saves and aerials | 1.0 (19/20) | 0.0 | 1.0 (18/20) |
-| `rule-discovery-lunar-drift` | constants + controller | 3 constants, 12/16 drills, half of each category | 1.0 (16/16) | 0.0 | 0.0 (3 to 4 of 16) |
-| `rule-discovery-crosswind` | constants + controller | same | 1.0 (16/16) | 0.0 | 0.0 (6 of 16) |
-| `squad-3v3-coordination` | controller | 5/7 wins, goal difference +5, coordination and participation gates | 1.0 (7-0-0, +12) | 0.0 | 1 of 3 passes |
+## 2. The frontier tier (v2): three proof-of-concept tasks
 
-The unadapted bots were given the correct constants on the discovery tasks, so only the drills failed them. The reference solutions use
-5 of the 12 experiments, fit the constants by matching the public simulator to the recorded trajectories, and pass them to one
-readable controller.
+| Task | The agent submits | Pass condition | Reference | No-op | Strongest ablation |
+| :--- | :--- | :--- | :---: | :---: | :--- |
+| `missing-law` | a law of nature, as code | 28/32 unseen throws within 30 uu RMS, 6/8 of each kind | 1.0 (32/32) | 0.0 | 0.0 (21/32): all of it right except what triggers a sign change |
+| `waggle-dance` | a bot that reads its partner | 36/40 games with strangers | 1.0 (40/40) | 0.0 | 0.0 (32/40): blind to one of five frames of reference |
+| `sky-courier` | a pilot | 18/20 flights with 10 beacons or more | 1.0 (20/20) | 0.0 | 0.0 (0/20): predictive control, tuned feedback, or learning in a homemade simulator |
 
-On 240 further random drills per world, the reference scores 94% (Lunar) and 96% (Crosswind). The same controller with *standard* constants
-scores 51% and 80%, which is our evidence that identifying the physics matters, and that it matters more in Lunar than in Crosswind.
-Details: [harbor/README.md](README.md#calibration-of-the-discovery-drills).
+**Controls.** Eighteen ablations each lack something the task is about, and all of them score 0. On cases drawn at random after
+the suites were fixed, the references solve 198/200 throws, 238/240 games and 447/450 flights. Details, including what is hidden:
+[harbor/README.md](README.md#how-the-frontier-tasks-were-calibrated).
 
-## 3. What changed in v1.1
+**Fairness.** Everything an agent needs is in the instructions or can be found out with the budget it has: every gate, the sensor noise, the
+observation format, the probe budget. Practice is unlimited and uses the grader's own simulation code. What the instructions hold back, they say so.
+
+**What we do not know yet.** Whether Opus 5.6 or any other model passes them. The references are *privileged*: they are told the form of the
+law, know the kinds of habits scouts have, or were trained on far more simulation than an agent can run in an hour. They prove
+solvable, not solvable-in-an-hour. Section 5 says how we will find out and what we will do with a task that turns out easy.
+
+## 3. The warm-up tier (v1.1): four public tasks
+
+| Task | Submission | Pass condition | Reference | Parked car | Unadapted `pro-*` bots | `claude-opus-5-6` |
+| :--- | :--- | :--- | :---: | :---: | :---: | :---: |
+| `aerial-control-gauntlet` | controller | 17/20 drills, 4/5 in open net, saves and aerials | 1.0 (19/20) | 0.0 | 1.0 (18/20) | 1.0 (20/20) |
+| `rule-discovery-lunar-drift` | constants + controller | 3 constants, 12/16 drills, half of each category | 1.0 (16/16) | 0.0 | 0.0 (3 to 4 of 16) | 1.0 (15/16) |
+| `rule-discovery-crosswind` | constants + controller | same | 1.0 (16/16) | 0.0 | 0.0 (6 of 16) | 1.0 (14/16) |
+| `squad-3v3-coordination` | controller | 5/7 wins, goal difference +5, coordination and participation gates | 1.0 (7-0-0, +12) | 0.0 | 1 of 3 passes | 1.0 (7-0-0, +15) |
+
+These tasks are finished, documented and **not part of the request**. They are a free on-ramp: they show newcomers the format, give smaller models
+something to pass, and catch regressions in the engine.
 
 An adversarial review of v1 found that the agent could read the answers, that the experiment limit was not enforced, and that several
-grading rules could be gamed. All findings below are fixed and covered by automated tests.
+grading rules could be gamed. All of it is fixed and covered by automated tests, and v2 is built on the result:
 
 | v1 problem | v1.1 |
 | :--- | :--- |
@@ -64,10 +79,21 @@ grading rules could be gamed. All findings below are fixed and covered by automa
 | Same seed, different match: update order depended on memory addresses, respawns on the clock | Matches replay bit for bit on the same build |
 | Reference solutions passed at the threshold and one detected drills by type | Rewritten; margins above |
 
-## 4. Pilot evidence so far (v1)
+## 4. Pilot evidence
 
-One attempt per model and task, 900 s each, on the **v1** tasks. This shows that the format works and is not saturated. It is **not** a model
-comparison: n = 1, harnesses differed, and v1 had the problems above.
+**v1.1, `claude-opus-5-6` (xhigh), one blind attempt per task, 900 s: 4/4 for $5.50.**
+
+| Task | Result | Probes | Time | Cost |
+| :--- | :--- | ---: | ---: | ---: |
+| `aerial-control-gauntlet` | 1.0 (20/20) | | 731 s | $1.86 |
+| `rule-discovery-lunar-drift` | 1.0 (15/16, constants exact) | 5 of 12 | 756 s | $1.62 |
+| `rule-discovery-crosswind` | 1.0 (14/16, constants exact) | 8 of 12 | 662 s | $1.35 |
+| `squad-3v3-coordination` | 1.0 (7-0-0) | | 434 s | $0.67 |
+
+One attempt per task leaves room for luck: the 95% interval for the overall pass rate is 51% to 100%. It is enough to say that this tier does not
+separate frontier models.
+
+**v1** (replaced; one attempt per cell, different harnesses, known defects; not a model comparison):
 
 | Task | `claude-opus-5` (max) | `claude-opus-5-5` (xhigh), run 1 | `claude-opus-5-5` (xhigh), run 2 | Gemini Neon (XHigh) † |
 | :--- | :---: | :---: | :---: | :---: |
@@ -78,48 +104,52 @@ comparison: n = 1, harnesses differed, and v1 had the problems above.
 | **Passed** | **1/4** | **0/4** | **1/4** | **2/4** |
 
 † **Internal preview name.** "Gemini Neon (XHigh)" is a preview checkpoint label. The final submission will replace it with the exact public API
-model ID and access date, or drop the column. The Claude columns use the API IDs `claude-opus-5` and `claude-opus-5-5`, accessed December 2026.
+model ID and access date, or drop the column. The Claude columns use the API IDs, accessed December 2026. Run 1 of Opus 5.5 was not told about
+the 900 s limit and timed out on every task; run 2 was told, and is therefore a different condition.
 
-- **Both Opus 5.5 runs are reported.** Run 1 was not told about the 900 s limit and timed out on every task. Run 2 was told, and is therefore a
-  different condition.
-- **Identification was easy, transfer was not observed.** Models got 17 of 18 constants within tolerance and passed 0 of 6 discovery tasks (run 1
-  excluded). With so few trials, a true pass rate of up to about 46% is still compatible with that, and v1 withheld information (such as the
-  crossbar height) that the controllers needed. We therefore draw no conclusion about *why* they failed.
-- **Crosswind ground shots and saves** came to 6/6 for Opus 5, 5/6 for Opus 5.5 and 3/6 for Gemini Neon. All three missed both aerials.
-- **Cost:** run 2 of Opus 5.5 cost $3.19 for all four tasks. Gemini's cost was not recorded.
-- **Ladder:** in our 12-bot 3v3 ladder the Opus 5.5 bot is first and the Gemini bot fourth, behind the simple baselines `native:aerial` and `native:striker`.
-  Ladder rank does not agree with task results, and we do not propose it as a metric.
+Models and tasks both changed between the two tables, so the jump to 4/4 cannot be credited to either one. All numbers, transcript findings
+and the v1 defects: [docs/PILOT_RESULTS.md](../docs/PILOT_RESULTS.md).
 
-Full tables: [docs/PILOT_RESULTS.md](../docs/PILOT_RESULTS.md).
+## 5. How a frontier task earns its place
 
-**Commitment:** before final submission we will rerun every model on v1.1 with one harness, identical prompts and **at least 5 trials per cell**, and
-publish all runs, transcripts, costs and confidence intervals, whatever they show. We will add a scripted control baseline as a ceiling.
+The v2 tasks were designed and written largely with `claude-opus-5-6`, one of the models they are meant to test. That model's opinion of what it
+would fail is weak evidence, and so is ours. A task counts as frontier only if it survives this, with one harness, identical prompts and every run
+published:
 
-## 5. Known limitations
+| Test | Threshold |
+| :--- | :--- |
+| Strongest available model, 10 trials at 3600 s | passes at most 3 |
+| Reference on fresh cases | solves at least 95% of random suites |
+| A strong model from a second vendor, 10 trials | also passes at most 3 |
+| **Control:** the same model, given what is hidden (the form of the law, the kinds of habits, a trained policy to start from) | passes |
 
-- **Containers not yet exercised.** v1.1 is verified natively with the same binaries. Building the images and running the oracle and no-op agents under
-  Docker on linux/amd64 is the first milestone.
-- **One platform measured.** Results repeat exactly on one build. Agreement between CPU architectures is untested; margins are sized for small differences.
-- **The public worlds are burned.** The constants of Lunar Drift and Crosswind are in this repository. They are worked examples only; the hidden split uses
-  new worlds.
-- **The discovery is parametric.** We name the constants to find, and models found them easily. Crosswind is a tilted gravity vector plus drag, not true wind.
-  The full benchmark adds unnamed, structural rules (section 6).
-- **One squad opponent.** `native:chaser` is one of the weaker ladder bots. Stronger and varied opponents come with the full benchmark.
+The last row is what separates "hard for the reason we claim" from "broken". A task that fails any row is sharpened, or moved to the public
+warm-up tier with its result, as happened to v1.1.
 
-## 6. Full benchmark: 60 tasks
+**Known limitations today**
 
-| Family | Public | Hidden | Content |
+- **No model has tried v2.** The pilot above is the first thing the grant would scale up, and we will have a first run before final submission.
+- **v2 images have not been built in CI yet.** The workflow that passed for v1.1 covers them.
+- **Published worlds are burned.** Laws, scouts, seeds and solutions of the public tasks are in the repository. The hidden split uses new ones.
+- **`sky-courier` rewards compute.** An agent with much more CPU time could train its way to a pass, so the two-core, one-hour limit is part of
+  the task.
+- **Reproducibility is per build.** Results repeat exactly on one build. Between CPU architectures they can differ slightly; margins absorb that, and
+  the v1.1 references pass on both arm64 and amd64.
+
+## 6. Full benchmark: 24 frontier tasks in three families
+
+| Family | Public | Hidden | What varies between tasks |
 | :--- | ---: | ---: | :--- |
-| A. 3D control | 4 | 10 | Aerials, wall and backboard play, saves, recoveries with little boost |
-| B. Rule discovery | 5 | 15 | New worlds, including rules that are not named in the task: position-dependent fields, delays, conditional effects |
-| C. 3v3 coordination | 4 | 12 | Longer series, stronger and changing opponents, asymmetric roles |
-| D. Adaptation | 2 | 8 | Study a lost match against an unknown opponent, then patch the bot |
-| **Total** | **15** | **45** | |
+| A. Missing laws | 3 | 5 | What is unseen and what it depends on: memory, delays, hidden bodies, conditions, effects of cars on the ball |
+| B. Strangers | 3 | 5 | What partners can signal with, what it refers to, partners that change their mind, more than one partner |
+| C. Contact | 2 | 6 | What is carried and how: moving targets, handing over between cars, changed or changing car dynamics |
+| **Total** | **8** | **16** | |
 
-Hidden suites are drawn with fresh seeds and accepted by the rule in [harbor/README.md](README.md#calibration-of-the-discovery-drills). Hidden worlds, seeds
-and drills are never committed to the public repository.
+The three existing tasks are the first public task of each family. We are asking for **calibrated families, not for sixty handmade levels**: each comes with a
+generator, a reference, ablations and an acceptance test, so that a burned or saturated task can be replaced by a fresh one. Hidden laws, partners and
+seeds are never committed to the public repository. The four warm-up tasks come on top.
 
-A browser viewer (WebAssembly, no server) can show any submitted bot playing, which makes results easy to inspect on a public leaderboard.
+The browser viewer (WebAssembly, no server) can play any graded run, so a leaderboard entry can be inspected by anyone.
 
 ## 7. Origin of the physics and trademarks
 
@@ -133,26 +163,44 @@ name. We are willing to rename the benchmark.
 
 ## 8. Plan and budget
 
-| Weeks | Milestone | Done when |
-| :--- | :--- | :--- |
-| 1-3 | Containers on Kaggle, v1.1 rerun, 15 public tasks | Oracle 1.0 and no-op 0.0 in CI on linux/amd64; at least 5 trials per cell published |
-| 4-8 | 45 hidden tasks, structural rules, stronger opponents | Every task calibrated by the acceptance rule; external red-team pass |
-| 9-12 | Launch | Leaderboard live, technical report and dataset card published |
+One maintainer, 20 hours a week for 16 weeks: **320 hours**. Two outsiders check the work.
 
-**Requested support: $40,000 to $75,000**, plus Kaggle compute and model inference for baselines, and engineering contact for hidden-split hosting. The range
-is about $670 to $1,250 per task.
+| Milestone | Weeks | Lead hours | Paid when | Amount |
+| :--- | :--- | ---: | :--- | ---: |
+| 1. Public tier | 1-5 | 100 | The 8 public tasks meet section 5; oracle 1.0 and no-op 0.0 in CI on linux/amd64; all runs published | $16,460 |
+| 2. Hidden tier | 6-13 | 160 | The 16 hidden tasks meet section 5 and have passed the external red team | $26,420 |
+| 3. Launch | 14-16 | 60 | Leaderboard live, technical report and dataset card published; covers 12 months of maintenance | $10,560 |
+| **Total** | **16** | **320** | | **$53,440** |
 
-> **Draft allocation (calibrated around 20 hrs/week lead engineering plus external audit/legal quotes; exact final milestone split to be confirmed with Kaggle).**
+Where the lead hours go:
 
-| Item | Low | High | Basis |
-| :--- | ---: | ---: | :--- |
-| Task authoring and calibration (56 new tasks) | $20,000 | $36,000 | 200–300 hrs × $100–$120/hr (~3.5–5.5 hrs/task incl. oracle & ablations) |
-| Engine, verifier and container engineering | $8,000 | $14,000 | 80–115 hrs × $100–$120/hr (structural rules, stronger opponents, Harbor CI) |
-| Independent red-team and reproducibility review | $4,000 | $8,000 | 40–65 hrs × $100–$125/hr (external security/benchmark contractor quote) |
-| Legal review (section 7) | $2,000 | $5,000 | 4–10 hrs × $500/hr (IP & trademark counsel fixed-scope estimate) |
-| Baseline runs not covered by Kaggle inference | $2,000 | $4,000 | 4 models × 60 tasks × 5 trials × ~$1.70–$3.30/run |
-| 12 months of maintenance after launch | $4,000 | $8,000 | 40–65 hrs × $100–$120/hr (~3–5 hrs/month post-launch) |
-| **Total** | **$40,000** | **$75,000** | |
+| Work | M1 | M2 | M3 | Hours |
+| :--- | ---: | ---: | ---: | ---: |
+| Engine, verifier, containers on Kaggle | 50 | 20 | 10 | 80 |
+| Three families: generators, references, ablations | 45 | 90 | | 135 |
+| 24 instances: calibration and acceptance, 2 h each | | 48 | | 48 |
+| Launch: leaderboard, report, dataset card | | | 40 | 40 |
+| Contingency | 5 | 2 | 10 | 17 |
+| **Total** | **100** | **160** | **60** | **320** |
+
+Where the money goes:
+
+| Item | Basis | M1 | M2 | M3 | Total |
+| :--- | :--- | ---: | ---: | ---: | ---: |
+| Lead engineering | 320 h × $110 | $11,000 | $17,600 | $6,600 | $35,200 |
+| External red team | 40 h × $110 | | $4,400 | | $4,400 |
+| Reference solutions by human experts | 40 h × $100 | $1,500 | $2,500 | | $4,000 |
+| Legal review (section 7) | fixed scope, estimate | $3,000 | | | $3,000 |
+| Model runs | 24 tasks × 10 trials × 2 models × about $6 | $960 | $1,920 | | $2,880 |
+| Maintenance after launch | 36 h × $110, 3 h a month for 12 months | | | $3,960 | $3,960 |
+| **Total** | | **$16,460** | **$26,420** | **$10,560** | **$53,440** |
+
+- **$6 per run** is an estimate: v1.1 runs of up to 756 s cost $0.67 to $1.86, and frontier runs may take the full 3600 s. If Kaggle provides
+  inference, this line falls away.
+- **Human experts** solve tasks without being told what is hidden. Today's references are privileged, so this is what tells us whether a skilled
+  person could pass.
+- **Beyond money** we would need engineering contact for hosting the hidden split.
+- If milestone 1 shows that a family is not hard, its hours go to a replacement, and we say so. Milestone 2 is not due before the public tasks hold.
 
 **Track record:** `soldat-bench` / `soldat.live` (a visual game-agent benchmark and live arena) and this repository: a Rust simulator host, two bot sandboxes, a
-multi-provider evaluation harness, a browser viewer and four Harbor tasks.
+multi-provider evaluation harness, a browser viewer and seven Harbor tasks.

@@ -3,6 +3,7 @@ import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { mergeGeometries } from "three/examples/jsm/utils/BufferGeometryUtils.js";
 import { buildStylizedCar } from "./CarModel";
 import { CampusEnvironment } from "./CampusEnvironment";
+import { MarkerOverlay } from "./MarkerOverlay";
 import { PhysicsForkOverlay } from "./PhysicsForkOverlay";
 import {
   ArenaMeshData,
@@ -372,6 +373,7 @@ export class ArenaScene {
   private pitchMat!: THREE.MeshStandardMaterial;
   private campus!: CampusEnvironment;
   private fork: PhysicsForkOverlay;
+  private readonly markers = new MarkerOverlay();
   private profile: PhysicsProfile = "standard";
   private goalFxAge = 99;
   private ballTexture!: THREE.CanvasTexture;
@@ -622,6 +624,7 @@ export class ArenaScene {
 
     this.fork = new PhysicsForkOverlay(BALL_R);
     this.scene.add(this.fork.group);
+    this.scene.add(this.markers.group);
 
     this.bindInputs();
 
@@ -2110,6 +2113,7 @@ export class ArenaScene {
     const pxScale =
       (2 * Math.tan(THREE.MathUtils.degToRad(this.camera.fov) / 2)) / this.viewportH;
     this.fork.update(curr, ballPos, dt, this.goalFxAge < 1.4, pxScale);
+    this.markers.update(prev, curr, a);
 
     // 2. Boost pads (pure 32-bit split integer math — zero BigInt allocations!)
     const mask = curr.pad_active_mask;
@@ -2714,7 +2718,7 @@ export class ArenaScene {
    * cars nudge the framing, and the camera trucks along so the ball stays near the middle of frame.
    */
   private updateAutoCamera(dt: number): void {
-    const ball = this.ballGroup.position;
+    const ball = this.markers.stage ?? this.ballGroup.position;
     const frame = this.currFrame;
     const shot = AUTO_SHOTS[this.profile];
 
@@ -2954,6 +2958,7 @@ export class ArenaScene {
     this.cars.clear();
     this.campus?.dispose();
     this.fork.dispose();
+    this.markers.dispose();
     this.sharedGroundMarkerGeo.dispose();
     this.sharedTargetDiscGeo.dispose();
     this.shockwaveMesh.geometry.dispose();

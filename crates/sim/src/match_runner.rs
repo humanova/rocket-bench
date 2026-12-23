@@ -364,6 +364,8 @@ where
                 ball: ball_snap.clone(),
                 cars: car_snaps.clone(),
                 pads: pad_snaps.clone(),
+                beacons: Vec::new(),
+                forage: None,
             };
 
             let step_start = Instant::now();
@@ -495,6 +497,7 @@ where
             ball_ang_vel: ball_snap.ang_vel,
             cars: car_frames,
             pad_active_mask: pad_mask,
+            markers: Vec::new(),
         };
 
         // Accumulate 3v3 positioning & boost diagnostics during live play

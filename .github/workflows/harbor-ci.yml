@@ -69,9 +69,9 @@ jobs:
 
   docker-harbor:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    timeout-minutes: 120
     env:
-      RUNTIME_IMAGE: rocket-bench/runtime:1.1.0
+      RUNTIME_IMAGE: rocket-bench/runtime:2.0.0
     steps:
       - uses: actions/checkout@v7
 
@@ -88,7 +88,7 @@ jobs:
           test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = linux/amd64
           docker build --platform linux/amd64 -f harbor/docker/Dockerfile.base -t "$RUNTIME_IMAGE" .
 
-      - name: Build the four task images
+      - name: Build the task images
         run: |
           for task in harbor/tasks/*/; do
             docker build --platform linux/amd64 -t "rocket-bench/task-$(basename "$task")" "$task/environment"
@@ -107,6 +107,9 @@ jobs:
             as_root() { docker exec -u root "$box" "$@"; }
 
             as_agent rocket-bench simulate --practice open_net >/dev/null || fail "$name: agent CLI does not run"
+            if grep -q '^tier = "v2"' "$task/task.toml"; then
+              as_agent python3 -c 'import numpy, scipy' || fail "$name: numpy or scipy is missing"
+            fi
             for cmd in "eval-suite --help" "gauntlet --help" "match --profile mystery_alpha"; do
               # shellcheck disable=SC2086
               if as_agent rocket-bench $cmd >/dev/null 2>&1; then fail "$name: agent CLI accepts '$cmd'"; fi
@@ -126,8 +129,12 @@ jobs:
             wait_for_daemon
 
             # Every command must work for root, so a refusal for `agent` is about permissions.
+            secrets=()
+            for file in "$task"/environment/*.js*; do
+              secrets+=("cat /etc/rocket-bench/$(basename "$file")")
+            done
             for cmd in \
-              "cat /etc/rocket-bench/profile.json" \
+              "${secrets[@]}" \
               "ls /etc/rocket-bench" \
               "ls /var/lib/rocket-bench" \
               "cat /var/lib/rocket-bench/probes.count" \
@@ -140,9 +147,19 @@ jobs:
             done
             echo "  agent user cannot read the hidden world, the counter or the daemon"
 
-            for i in $(seq 12); do
-              as_agent rocket-bench probe --scenario ball_drop --secs 0.5 --json >/dev/null \
-                || fail "$name: probe $i of 12 was refused"
+            case "$name" in
+              missing-law) probe=(--throw '{"pos": [0, 0, 900], "secs": 0.5}') ;;
+              waggle-dance)
+                as_agent sh -c 'echo "globalThis.step = () => ({});" >/tmp/idle.js'
+                probe=(--scout 0 --bot /tmp/idle.js)
+                ;;
+              *) probe=(--scenario ball_drop --secs 0.5) ;;
+            esac
+            max="$(as_agent rocket-bench probe --status --json | jq .max_probes)"
+            grep -qE "[^0-9]$max [a-z]+ in total" "$task/instruction.md" \
+              || fail "$name: the daemon grants $max probes, the instruction says something else"
+            for i in $(seq "$max"); do
+              as_agent rocket-bench probe "${probe[@]}" --json >/dev/null || fail "$name: probe $i of $max was refused"
             done
             for when in "" " after a container restart"; do
               if [ -n "$when" ]; then
@@ -150,11 +167,12 @@ jobs:
                 wait_for_daemon
               fi
               rc=0
-              reply="$(as_agent rocket-bench probe --scenario ball_drop --secs 0.5 --json 2>/dev/null)" || rc=$?
-              [ "$rc" -eq 3 ] || fail "$name: probe 13$when exited $rc, want 3"
-              jq -e '.error.code == "budget_exhausted" and .probes_used == 12 and (has("samples") | not)' \
-                <<<"$reply" >/dev/null || fail "$name: probe 13$when was not refused: $reply"
-              echo "  probe 13 refused$when"
+              reply="$(as_agent rocket-bench probe "${probe[@]}" --json 2>/dev/null)" || rc=$?
+              [ "$rc" -eq 3 ] || fail "$name: probe $((max + 1))$when exited $rc, want 3"
+              jq -e --argjson max "$max" \
+                '.error.code == "budget_exhausted" and .probes_used == $max and (has("samples") | not)' \
+                <<<"$reply" >/dev/null || fail "$name: probe $((max + 1))$when was not refused: $reply"
+              echo "  probe $((max + 1)) refused$when"
             done
           done
 

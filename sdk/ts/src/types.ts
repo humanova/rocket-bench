@@ -82,6 +82,26 @@ export interface BotObservation {
   ball: BallSnapshot;
   cars: CarSnapshot[];
   pads: PadSnapshot[];
+  /** Courier runs only: the next beacon the ball has to visit, then the one after it. */
+  beacons?: [number, number, number][];
+  /** Foraging games only. */
+  forage?: ForageView;
+}
+
+export interface ForageView {
+  /** Counted from 0. */
+  round: number;
+  rounds: number;
+  /** False during the break before each round, when picks do not count. */
+  open: boolean;
+  /** Seconds until the break or the round ends. */
+  time_left: number;
+  flowers: [number, number, number][];
+  /** How the previous round ended; null in round 0. */
+  last: { nectar: number; picked: number | null } | null;
+  score: number;
+  /** Where the nectar is. Only the scout can see it. */
+  nectar?: number;
 }
 
 export interface MatchMeta {

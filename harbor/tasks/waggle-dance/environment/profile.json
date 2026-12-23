@@ -1,0 +1,22 @@
+{
+  "world_id": "waggle-dance",
+  "max_probes": 20,
+  "experiment": {
+    "village": {
+      "scout_file": "scout.js",
+      "salt": 30674501699157,
+      "scouts": [
+        {"channel": "wd_run", "frame": "wd_blunder", "sense": -1, "shift": 1},
+        {"channel": "wd_face", "frame": "wd_listener", "sense": -1, "shift": 5},
+        {"channel": "wd_run", "frame": "wd_history", "sense": -1, "shift": 5},
+        {"channel": "wd_face", "frame": "wd_clock", "sense": -1, "shift": 1},
+        {"channel": "wd_rock", "frame": "wd_blunder", "sense": -1, "shift": 4},
+        {"channel": "wd_run", "frame": "wd_north", "sense": 1, "shift": 3},
+        {"channel": "wd_pause", "frame": "wd_clock", "sense": -1, "shift": 5},
+        {"channel": "wd_rock", "frame": "wd_history", "sense": 1, "shift": 3},
+        {"channel": "wd_pause", "frame": "wd_listener", "sense": 1, "shift": 2},
+        {"channel": "wd_rock", "frame": "wd_north", "sense": 1, "shift": 2}
+      ]
+    }
+  }
+}

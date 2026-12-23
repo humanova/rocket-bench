@@ -18,6 +18,24 @@
 A model gets a simulator, a time limit and a task. It has to submit working code, and the code is graded
 by playing: no human or model judges the result.
 
+**Frontier tier (v2)**: one hour per task.
+
+| Task | The model has to... | What makes it hard |
+| :--- | :--- | :--- |
+| [Missing law](harbor/tasks/missing-law/) | find out what acts on the ball that the simulator does not know about, from 16 noisy throws, and write it down as code | nobody says what kind of law it is, and part of it cannot be seen |
+| [Waggle dance](harbor/tasks/waggle-dance/) | write a bot that understands unknown partners who can only "speak" by driving | the partners it is graded with are strangers, and what they mean depends on context |
+| [Sky courier](harbor/tasks/sky-courier/) | carry a ball through a chain of beacons in mid-air for 45 seconds without anything coming down | every touch disturbs the next one, and a flight takes about 170 of them |
+
+<div align="center">
+
+<img src="docs/media/sky-courier.jpg" alt="A rocket car balancing a ball in mid-air next to two translucent beacons" width="840" />
+
+*Sky courier, flown by the reference solution. The green beacon is next, the white one comes after it.*
+
+</div>
+
+**Warm-up tier (v1.1)**: 15 minutes, fully specified. Solved by the strongest model we tried.
+
 | Task | The model has to... |
 | :--- | :--- |
 | [Aerial control](harbor/tasks/aerial-control-gauntlet/) | write a driver that shoots, saves and flies in 20 drills |
@@ -33,35 +51,43 @@ by playing: no human or model judges the result.
 
 </div>
 
-## Pilot results
+## Results so far
 
-| Task | `claude-opus-5` | `claude-opus-5-5` run 1 | `claude-opus-5-5` run 2 | Gemini Neon (XHigh)* |
-| :--- | :---: | :---: | :---: | :---: |
-| Aerial control | pass | fail | pass | pass |
-| Lunar drift | fail | fail | fail | fail |
-| Crosswind | fail | fail | fail | fail |
-| 3v3 squad | fail | fail | fail | pass |
-| **Total** | **1/4** | **0/4** | **1/4** | **2/4** |
+**v1.1 is solved.** `claude-opus-5-6` (`--effort xhigh`) passed all four warm-up tasks on its first and only blind attempt, for
+$5.50 in total. That is why v2 exists.
 
-<sub>* An internal preview checkpoint, not a public model name. Opus 5.5 run 1 was not told about the 15-minute limit; run 2 was.</sub>
+| Warm-up task (v1.1, 900 s) | Result | Time | Cost |
+| :--- | :--- | ---: | ---: |
+| Aerial control | pass, 20/20 drills | 731 s | $1.86 |
+| Lunar drift | pass, 15/16 drills, all constants exact, 5 of 12 experiments | 756 s | $1.62 |
+| Crosswind | pass, 14/16 drills, all constants exact, 8 of 12 experiments | 662 s | $1.35 |
+| 3v3 squad | pass, 7 wins of 7 | 434 s | $0.67 |
 
-**This is one attempt per cell on an older version (v1) of the tasks**, so do not read it as a ranking. The
-tasks have since been hardened (v1.1) and will be rerun with at least five attempts per cell. In v1, models
-identified 17 of 18 hidden constants but never passed a discovery task; known defects in v1 mean we cannot
-yet say why. [Full numbers, both runs, and what was wrong with v1](docs/PILOT_RESULTS.md).
+**No model has attempted v2 yet.** What we have measured is that the tasks can be solved and that shortcuts fail:
 
-On the separate 3v3 ladder, the Opus 5.5 bot ranks first, but two simple hand-written baselines
-(`native:aerial` and `native:striker`) rank second and third, ahead of Gemini Neon and all of our advanced `pro-*` bots.
+| Frontier task | Needed to pass | Reference | Best attempt without the key idea |
+| :--- | :---: | :---: | :--- |
+| Missing law | 28 / 32 throws | 32 / 32 | 21 / 32, right about everything except one trigger |
+| Waggle dance | 36 / 40 games | 40 / 40 | 32 / 40, blind to one of five kinds of context |
+| Sky courier | 18 / 20 runs | 20 / 20 | 0 / 20, tuned feedback, predictive control, or learning in a homemade simulator |
 
-> The constants of Lunar Drift and Crosswind are published in this repository, so both are worked examples and
-> no longer secret. Hidden evaluation suites use new worlds that have never been public.
+The references are privileged: they are told the form of the law, know the kinds of habits scouts have, or were trained on far more
+simulation than the task's tools can deliver in an hour. They show that a task is solvable, not that it is solvable in an hour.
+
+Earlier runs of older models on the first version (v1), its known defects, and the 3v3 ladder are in
+[docs/PILOT_RESULTS.md](docs/PILOT_RESULTS.md).
+
+> Everything graded here is published in this repository, including the hidden worlds and the reference solutions. These seven tasks
+> are worked examples. A hidden evaluation split has to use new laws, partners and seeds that have never been public.
 
 ## How grading stays honest
 
 - **Repeatable.** The same code and seed replay the same match bit for bit on the same build. Compute limits
   are counted in operations, not milliseconds.
-- **Separated.** The agent's tool has no hidden physics and no grader in it. A separate root-only process
+- **Separated.** The agent's tool has no hidden physics, partners or grader in it. A separate root-only process
   serves the hidden world and counts the experiments.
+- **Controlled.** Every frontier task ships with [ablations](harbor/ablations/): plausible submissions that lack something the task is
+  about, and have to fail.
 - **Checked against cheats.** Crashing while ahead loses the match, a save needs a touch, and one attacker
   with two parked cars fails the squad task even when it wins.
 
@@ -74,12 +100,15 @@ build settings in `.cargo/config.toml` are what make matches repeatable.
 
 ```bash
 cargo build --release
-./harbor/verify-local.sh          # all tasks: reference solutions, cheats, experiment limit (about 2 min)
+./harbor/verify-local.sh          # all tasks: reference solutions, ablations, cheats, limits (about 5 min)
 
 # Try a bot the way an agent would: practice drills, your own physics, a 3v3 match
 ./target/release/rocket-bench-agent simulate --practice all --bot bots/pro-air-striker/dist/bot.js
 ./target/release/rocket-bench-agent simulate --practice all --bot bots/pro-air-striker/dist/bot.js --gravity-z -240
 ./target/release/rocket-bench-agent match --blue bots/gemini-neon-xhigh/dist/bot.js --orange bots/claude-opus-5-5/dist/bot.js
+
+# The v2 practice commands
+./target/release/rocket-bench-agent courier --bot harbor/tasks/sky-courier/solution/courier.js --seeds 1-5
 
 # Host tools: the graded gauntlet and the ladder
 ./target/release/rocket-bench gauntlet --bot bots/gemini-neon-xhigh/manifest.json
@@ -96,12 +125,12 @@ cd web && npm install && npm run export:assets && npm run build && npm run previ
 
 | Path | Contents |
 | :--- | :--- |
-| `crates/sim` | Arena, matches, practice drills and the reproducible stepping layer |
+| `crates/sim` | Arena, matches, practice drills, the v2 games and the reproducible stepping layer |
 | `crates/runtime` | Sandboxes for JavaScript (QuickJS) and WebAssembly (Wasmtime) bots, plus native baselines |
 | `crates/agent` | `rocket-bench-agent`, the only tool agents get |
 | `crates/probed` | `rocket-bench-probed`, the hidden-world daemon |
 | `crates/verifier`, `crates/server` | Graded drills, hidden worlds and scoring; `rocket-bench`, the host CLI and live server |
-| `harbor/` | The four tasks, their images and reference solutions |
+| `harbor/` | The seven tasks, their images, reference solutions and ablations |
 | `bots/`, `sdk/ts`, `eval/` | Example bots, the TypeScript SDK and a multi-provider eval harness |
 | `web/`, `wasm/` | Browser viewer and the WebAssembly build of the physics |
 
