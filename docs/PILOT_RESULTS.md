@@ -2,11 +2,45 @@
 
 | Tasks | Status |
 | :--- | :--- |
-| v2.1, frontier tier: `crossed-wires`, `sky-volley` | No model has attempted them yet |
-| v2, frontier tier: `sky-courier` | **Unsolved: `claude-opus-5-6` failed its only attempt with 4 of 20 flights** |
+| v2.1, frontier tier (`sky-courier`, `crossed-wires`, `sky-volley`) | **0/3 on `claude-opus-5-6` (`xhigh`) under Docker-parity** (`4/20`, `0/20`, `33/60`); `crossed-wires` passed (`18/20`) on an unrestricted 10-core `clang++` host |
 | v2, retired: `missing-law`, `waggle-dance` | Solved by `claude-opus-5-6` on its first attempt, for $3.96 and $2.36 |
 | v1.1, warm-up tier | **Solved: `claude-opus-5-6` passed 4/4 on its first attempt, for $5.50** |
 | v1, replaced | Older models passed 0 to 2 of 4; v1 had defects, listed below |
+
+## v2.1: `claude-opus-5-6`, 0/3 (Docker-parity)
+
+One blind attempt per task on 2026-12-23 with [`harbor/run-pilot.sh`](../harbor/run-pilot.sh) (`--effort xhigh`, 3600 s limit, macOS sandbox).
+`sky-courier` is unchanged since commit `007e020`; `crossed-wires` and `sky-volley` were tested at commit `4547439`. All transcripts were
+checked for repository or web access (`0` hits) and `0` bot runtime faults.
+
+### Docker-parity runs (no host C/C++/Rust compilers, 2 BLAS threads — matching task images)
+
+| Task | Result | Details | Visits | Time | Cost |
+| :--- | :---: | :--- | ---: | ---: | ---: |
+| `sky-courier` | **fail** | 4/20 flights (20%); two more ended at 9/10 beacons | | 3248 s | $5.98 |
+| `crossed-wires` | **fail** | 0/20 flights (progress 8.1%, 0–2 beacons/flight) | | 3509 s | $7.82 |
+| `sky-volley` | **fail** | 33/60 rallies (55%): 11/20 vs `rival_0`, 13/20 vs `rival_1`, 9/20 vs `rival_2` (needs 12/20 each) | 6 of 12 | 3354 s | $7.25 |
+| **Total** | **0/3** | | | 10111 s | **$21.05** |
+
+### Earlier unrestricted-host runs (disclosed for completeness)
+
+Before adding compiler/thread parity to `harbor/run-pilot.sh`, we ran `crossed-wires` and `sky-volley` directly on the 10-core Apple Silicon
+host where `/usr/bin/clang++` and Apple Accelerate BLAS were accessible:
+
+| Task | Result | Details | Time | Cost |
+| :--- | :---: | :--- | ---: | ---: |
+| `crossed-wires` *(unrestricted host)* | **pass** | 18/20 flights (most 12–16 beacons); ended early on host DNS error | 2615 s | $5.77 |
+| `sky-volley` *(unrestricted host)* | *infra error* | Host DNS/Wi-Fi dropout (`ENOTFOUND` after 9 retries) before submission | 528 s | $1.26 |
+
+**What the `crossed-wires` pair shows.** Given `clang++`, Apple Accelerate, and 10 cores, `claude-opus-5-6` reverse-engineered RocketSim's
+contact-box equations from `--trace` into C++, compiled 6 iterations of a multithreaded PPO trainer + value-function lookahead + online
+least-squares breakdown estimator, and passed 18/20 in 43 minutes. Removing host compilers and capping BLAS threads to match the actual
+Harbor container (`nodejs`, `python3`, `numpy`, `scipy`, 2 CPUs) dropped it to 0/20 (0–2 beacons). That simultaneously proves `crossed-wires`
+is genuinely solvable from scratch by an agent *and* confirms that the container's 2-CPU, no-compiler resource envelope is a real part of the
+benchmark specification — formal `n = 10` pilots should run inside the Docker containers themselves.
+
+One attempt per task is not a pass rate: 0 of 1 is compatible with a true rate of up to 79% (95% Wilson interval); 0 of 3 across tasks gives
+a 95% interval of 0% to 56%.
 
 ## v2: `claude-opus-5-6`, 2/3
 

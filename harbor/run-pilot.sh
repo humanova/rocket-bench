@@ -181,8 +181,8 @@ prompt() { # <task>
 EOF
   if is_v2 "$1"; then
     cat <<EOF
-- This task is meant for a container with **two CPU cores and no network**. Run at most two busy processes at
-  a time, and do not download, install or look up anything.
+- This task is meant for a container with **two CPU cores, no C/C++/Rust compilers, and no network**. Run at
+  most two busy processes at a time, and do not download, install or look up anything.
 EOF
   fi
 }
@@ -224,6 +224,11 @@ env.update(
     TMPPREFIX=f"{box}/tmp/zsh",  # zsh ignores TMPDIR for here-documents
     CLAUDE_CODE_TMPDIR=f"{box}/tmp",
     CLAUDE_CODE_DISABLE_AUTO_MEMORY="1",
+    OMP_NUM_THREADS="2",
+    OPENBLAS_NUM_THREADS="2",
+    VECLIB_MAXIMUM_THREADS="2",
+    MKL_NUM_THREADS="2",
+    NUMEXPR_NUM_THREADS="2",
     ROCKET_BENCH_PROBE_SOCKET=f"{box}/probe.sock",
     PILOT_PROMPT=f"{box}/prompt.md",
     PILOT_COST_FILE=cost_file,
@@ -341,7 +346,20 @@ print(f"""(version 1)
 (allow file-read-metadata (literal {quote(tmp)}))
 (allow file-read* file-write* (subpath {quote(box)}))
 ; The hidden world and the probe counter: only the daemon, which runs outside the sandbox, sees them.
-(deny file-read* file-write* (subpath {quote(box + "/state")}))""")
+(deny file-read* file-write* (subpath {quote(box + "/state")}))
+; Match the Harbor task Dockerfiles: no native C/C++/Rust/Go compilers (only python3/numpy/scipy and node).
+(deny process-exec
+  (literal "/usr/bin/cc") (literal "/usr/bin/c++")
+  (literal "/usr/bin/clang") (literal "/usr/bin/clang++")
+  (literal "/usr/bin/gcc") (literal "/usr/bin/g++")
+  (literal "/usr/bin/swift") (literal "/usr/bin/swiftc")
+  (literal "/usr/bin/ld") (literal "/usr/bin/as")
+  (regex #"^/Library/Developer/CommandLineTools/usr/bin/(cc|c\\+\\+|clang|clang\\+\\+|gcc|g\\+\\+|ld|as|swift|swiftc)")
+  (regex #"^/Applications/Xcode\\.app/Contents/Developer/Toolchains/.*")
+  (regex #"^/opt/homebrew/bin/(gcc|g\\+\\+|clang|clang\\+\\+|rustc|cargo|go|zig|nasm)")
+  (regex #"^/opt/homebrew/Cellar/(rust|gcc|llvm|go|zig|nasm)/.*")
+  (subpath {quote(home + "/.rustup")})
+  (subpath {quote(home + "/.cargo/bin")}))""")
 PY
 }
 
@@ -371,7 +389,8 @@ run_trial() { # <task> <trial number>
   cp "$OUT/$task/prompt.md" "$BOX/prompt.md"
   if is_v2 "$task" && [ "$AGENT" != nop ]; then
     uv venv --quiet --no-config --python 3.12 "$BOX/py"
-    uv pip install --quiet --no-config --python "$BOX/py/bin/python" numpy==1.26.4 scipy==1.11.4
+    uv pip install --offline --quiet --no-config --python "$BOX/py/bin/python" numpy==1.26.4 scipy==1.11.4 2>/dev/null \
+      || uv pip install --quiet --no-config --python "$BOX/py/bin/python" numpy==1.26.4 scipy==1.11.4
   fi
 
   transcript="$dir/transcript.log"

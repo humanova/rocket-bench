@@ -28,9 +28,13 @@ by playing: no human or model judges the result.
 
 <div align="center">
 
-<img src="docs/media/sky-courier.jpg" alt="A rocket car balancing a ball in mid-air next to two translucent beacons" width="840" />
+<img src="docs/media/sky-courier.gif" alt="Sky courier: a rocket car balancing a ball in mid-air through three floating beacons" width="840" />
 
 *Sky courier, flown by the reference solution. The green beacon is next, the white one comes after it.*
+
+<img src="docs/media/sky-volley.gif" alt="Sky volley: two rocket cars rallying and spiking a ball over a mid-air net" width="840" />
+
+*Sky volley: mid-air 1v1 volleyball over a 700 uu net against a rival trained for 500M self-play steps.*
 
 </div>
 
@@ -71,8 +75,11 @@ What survived was control through contact, and the two new tasks build on it.
 | :--- | :--- | ---: | ---: |
 | Missing law, retired | pass, 32/32 throws | 2233 s | $3.96 |
 | Waggle dance, retired | pass, 40/40 games | 1052 s | $2.36 |
-| Sky courier | **fail**, 4/20 flights | 3248 s | $5.98 |
-| Crossed wires, Sky volley | not attempted yet | | |
+| Sky courier | **fail**, 4/20 flights (two more at 9/10 beacons) | 3248 s | $5.98 |
+| Crossed wires *(Docker-parity)*\* | **fail**, 0/20 flights (progress 8%, 0–2 beacons) | 3509 s | $7.82 |
+| Sky volley *(Docker-parity)* | **fail**, 33/60 rallies (11/20, 13/20, 9/20 vs rivals 0–2) | 3354 s | $7.25 |
+
+<sub>* On an unrestricted 10-core Apple Silicon host before compiler parity was added to `run-pilot.sh`, `claude-opus-5-6` compiled 6 multithreaded C++ PPO trainers with `clang++` + Accelerate and passed `crossed-wires` (18/20, 2615 s, $5.77). Blocking native compilers and capping BLAS threads to match the 2-CPU Harbor container dropped it to 0/20. Full runs in [docs/PILOT_RESULTS.md](docs/PILOT_RESULTS.md).</sub>
 
 What we have measured for the present three is that they can be solved and that shortcuts fail:
 

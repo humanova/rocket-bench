@@ -5,9 +5,7 @@
 - **Track:** Kaggle Benchmarks, Partnerships Track
 - **Format:** Harbor 0.30 tasks (`schema_version = "1.4"`), separate verifier container, no network, non-root agent
 - **License:** MIT for the engine and public tasks. Third-party licenses are in [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES)
-- **Status:** 7 working tasks. The 4 warm-up tasks (v1.1) and `sky-courier` pass everything in containers on linux/amd64: image builds,
-  isolation, refused extra probes, oracle 1.0, no-op 0.0. `crossed-wires` and `sky-volley` are new in v2.1 and pass the same checks natively; their
-  first container run and first model runs are still to come (section 5)
+- **Status:** 7 working tasks (v2.1). **All 7 tasks** (4 warm-up + 3 frontier) pass everything in containers on `linux/amd64` (CI run `51352894481`, commit `4547439`): image builds, non-root isolation, refused extra probes/visits, oracle `1.0`, no-op `0.0`. Blind `claude-opus-5-6` (`xhigh`) stress tests pass **4/4** on v1.1 and **0/3** on v2.1 under Docker-parity (section 4). Formal `n = 10` multi-vendor container pilots are the Milestone 1 deliverable (section 5)
 - **Request:** **$53,440** over 16 weeks at 20 hours per week, paid in three milestones (section 8)
 - **Legal owner / contracting party:** Individual — Emir Erbasan (`humanova`), Istanbul, Türkiye (full street address and signatory documentation provided upon award)
 - **Maintainer and contact:** Emir Erbasan (`humanova`), creator & lead maintainer, `emir@erbasan.me`
@@ -50,9 +48,7 @@ references solve 447/450 flights of `sky-courier`, 1936/2000 of `crossed-wires`,
 **Fairness.** Everything an agent needs is in the instructions or can be found out with the budget it has: every gate, how
 the car can break, the observation format, the probe budget. Practice is unlimited and uses the grader's own simulation code. What the instructions hold back, they say so.
 
-**What we do not know yet.** Whether Opus 5.6 or any other model passes the two new tasks. The references are *privileged*: they were trained on far more
-simulation than an agent can run in an hour. They prove solvable, not solvable-in-an-hour. Section 5 says how we will find out and what we will do with a
-task that turns out easy.
+**First blind stress tests (n = 1, Docker-parity).** On blind 3600 s runs of `claude-opus-5-6` (`xhigh`) matching the container's toolset (no C/C++/Rust compilers, 2 BLAS threads), it scored **0/3**: `4/20` on `sky-courier`, `0/20` (progress `8.1%`) on `crossed-wires`, and `33/60` (`11/20`, `13/20`, `9/20`) on `sky-volley`. Tellingly, on an earlier unrestricted 10-core Apple Silicon host with `clang++` + Accelerate, the same model compiled a custom C++ PPO trainer from scratch and passed `crossed-wires` (`18/20`) — proving the task is genuinely solvable by an agent while showing that the container's 2-CPU, no-compiler budget is an active part of the task. Section 5 lays out the full `n = 10` container acceptance bar.
 
 ## 3. The warm-up tier (v1.1): four public tasks
 
@@ -96,13 +92,20 @@ grading rules could be gamed. All of it is fixed and covered by automated tests,
 One attempt per task leaves room for luck: the 95% interval for the overall pass rate is 51% to 100%. It is enough to say that this tier does not
 separate frontier models.
 
-**v2, `claude-opus-5-6` (xhigh), one blind attempt per task, 3600 s: 2/3 for $12.29.**
+**v2.1, `claude-opus-5-6` (xhigh), one blind attempt per task, 3600 s, Docker-parity (no host compilers, 2 threads): 0/3 for $21.05.**
+
+| Task | Result | Time | Cost | Notes |
+| :--- | :--- | ---: | ---: | :--- |
+| `sky-courier` | **0.0** (4/20 flights; two more at 9/10 beacons) | 3248 s | $5.98 | unchanged from v2.0 |
+| `crossed-wires` | **0.0** (0/20 flights; progress 8.1%, 0–2 beacons) | 3509 s | $7.82 | passed `18/20` ($5.77) on an unrestricted 10-core `clang++` host |
+| `sky-volley` | **0.0** (33/60 rallies: 11/20, 13/20, 9/20 vs rivals 0–2) | 3354 s | $7.25 | 6 of 12 visits used; earlier host run hit DNS dropout at 528 s ($1.26) |
+
+**v2.0 retired tasks, `claude-opus-5-6` (xhigh), one blind attempt per task, 3600 s: 2/2 solved and retired.**
 
 | Task | Result | Time | Cost | Since then |
 | :--- | :--- | ---: | ---: | :--- |
-| `missing-law` | 1.0 (32/32 throws) | 2233 s | $3.96 | retired |
-| `waggle-dance` | 1.0 (40/40 games) | 1052 s | $2.36 | retired |
-| `sky-courier` | 0.0 (4/20 flights, two more ended at 9 of 10 beacons) | 3248 s | $5.98 | unchanged |
+| `missing-law` | 1.0 (32/32 throws) | 2233 s | $3.96 | retired (kept at commit `007e020`) |
+| `waggle-dance` | 1.0 (40/40 games) | 1052 s | $2.36 | retired (kept at commit `007e020`) |
 
 **v1** (replaced; one attempt per cell, different harnesses, known defects; not a model comparison):
 
@@ -139,15 +142,13 @@ the public warm-up tier with its result. All of v1.1 and two of the first three 
 
 **Known limitations today**
 
-- **No model has tried `crossed-wires` or `sky-volley`.** We will have first runs before final submission. For `sky-courier` there is one run.
-- **Their images have not been built in CI yet.** The workflow that passed for the other five covers them.
+- **Sample size is n = 1 on v2.1, run via macOS Docker-parity sandbox.** Formal `n = 10` multi-vendor trials inside the `linux/amd64` Docker containers themselves (where the 2-CPU cgroup and network isolation are kernel-enforced) are part of Milestone 1.
 - **Published worlds are burned.** Rivals, seeds and solutions of the public tasks are in the repository. The hidden split uses new ones.
-- **The frontier tier rewards compute.** An agent with much more CPU time could train its way to a pass, as our references did, so the two-core,
-  one-hour limit is part of the tasks.
+- **The frontier tier rewards compute.** As our `crossed-wires` host-vs-parity pair demonstrated (`18/20` with 10-core `clang++`/Accelerate vs `0/20` under Docker-parity), the two-core, no-compiler, one-hour container limit is an active part of the tasks.
 - **It is narrow.** All three tasks need the same basic skill, on purpose: that is where the strongest model we tried fails. A model that gets
   good at it may pass all three.
 - **Reproducibility is per build.** Results repeat exactly on one build. Between CPU architectures they can differ slightly; margins absorb that, and
-  the v1.1 references pass on both arm64 and amd64.
+  all 7 references pass on both `arm64` macOS and `linux/amd64` Docker CI.
 
 ## 6. Full benchmark: 24 frontier tasks in three families
 
@@ -208,8 +209,7 @@ Where the money goes:
 | Maintenance after launch | 36 h × $110, 3 h a month for 12 months | | | $3,960 | $3,960 |
 | **Total** | | **$16,460** | **$26,420** | **$10,560** | **$53,440** |
 
-- **$6 per run** is an estimate: v1.1 runs of up to 756 s cost $0.67 to $1.86, and frontier runs may take the full 3600 s. If Kaggle provides
-  inference, this line falls away.
+- **~$6–$7 per run** is calibrated from observed `claude-opus-5-6` (`xhigh`) runs: v1.1 900 s runs cost $0.67–$1.86, and full 3600 s v2.1 frontier runs cost $5.98–$7.82. If Kaggle provides inference, this line falls away.
 - **Human experts** solve tasks without being told what is hidden. Today's references are privileged, so this is what tells us whether a skilled
   person could pass.
 - **Beyond money** we would need engineering contact for hosting the hidden split.

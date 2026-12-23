@@ -61,9 +61,8 @@ checks that the `agent` user can read neither the hidden world nor the counter, 
 
 | Tier | Native checks | Containers on linux/amd64 |
 | :--- | :--- | :--- |
-| v1.1 | pass (arm64 macOS and linux/amd64) | **pass**: four images, isolation, refused 13th probe, oracle 1.0, nop 0.0 (December 2026, commit `f099955`) |
-| v2, `sky-courier` | pass (arm64 macOS and linux/amd64) | **pass** (December 2026, commit `007e020`) |
-| v2, `crossed-wires` and `sky-volley` | pass (arm64 macOS) | **not run yet**: the workflow covers them |
+| v1.1 (4 tasks) | pass (arm64 macOS and linux/amd64) | **pass**: image builds, isolation, refused 13th probe, oracle 1.0, nop 0.0 (commit `4547439`) |
+| v2.1 (`sky-courier`, `crossed-wires`, `sky-volley`) | pass (arm64 macOS and linux/amd64) | **pass**: all 7 images, isolation, refused 13th visit, oracle 1.0, nop 0.0 (December 2026, commit `4547439`, CI run `51352894481`) |
 
 By hand:
 
@@ -88,8 +87,8 @@ harbor/run-pilot.sh --agent claude --model claude-opus-5-6 --effort xhigh --tier
 [`run-pilot.sh`](run-pilot.sh) gives every model the same prompt, limit and agent binary, with a new probe daemon and budget per
 trial, grades with each task's `test.sh`, and reports pass rates with 95% Wilson intervals and cost. Other CLIs plug in through
 `--agent cmd`. The time limit is the one in `task.toml` unless `--timeout` says otherwise. It needs no Docker, but uses a macOS sandbox
-to hide the repository from the model; see `--help`. The network stays open there, unlike in the containers, so read the transcript of a
-v2 pass before quoting it.
+to hide the repository from the model, block host C/C++/Rust/Go compilers (matching the task images), and cap BLAS/OpenMP threads to 2;
+see `--help`. The network stays open there, unlike in the containers, so read the transcript of a v2 pass before quoting it.
 
 ## How the frontier tasks were calibrated
 

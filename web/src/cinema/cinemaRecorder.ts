@@ -219,7 +219,11 @@ export class CinemaRecorder {
     }
 
     this.drawScoreboard(ui);
-    if (ui.physicsProfile !== "standard") this.drawPhysicsLegend(MUTATOR_STYLE[ui.physicsProfile]);
+    const mutStyle =
+      ui.physicsProfile === "lunar_drift" || ui.physicsProfile === "crosswind_gale"
+        ? MUTATOR_STYLE[ui.physicsProfile]
+        : null;
+    if (mutStyle) this.drawPhysicsLegend(mutStyle);
 
     // Crisp solid team-colored event flash (GOAL! / PASS · AERIAL), just below the scoreboard
     if (ui.bannerText) {
@@ -271,12 +275,92 @@ export class CinemaRecorder {
     ctx.restore();
   }
 
-  /** name | score | center pill | score | name, with the pill always centered in the frame. */
+  /** name | score | center pill | score | name, with clean cards for solo courier and 1v1 volley clips. */
   private drawScoreboard(ui: CinemaOverlayState): void {
     const ctx = this.ctx;
-    const style = ui.physicsProfile === "standard" ? null : MUTATOR_STYLE[ui.physicsProfile];
-    const pillText = style ? style.pill : ui.mode.toUpperCase();
     const midY = BOARD_Y + BOARD_H / 2;
+
+    if (ui.mode === "courier") {
+      ctx.save();
+      ctx.textBaseline = "middle";
+      const title = "SKY COURIER";
+      const pillText = "MID-AIR BEACON CARRY";
+      ctx.font = NAME_FONT;
+      const titleW = Math.ceil(ctx.measureText(title).width);
+      ctx.font = PILL_FONT;
+      const pillW = Math.ceil(ctx.measureText(pillText).width) + 22;
+      const boardW = 24 + titleW + 14 + pillW + 18;
+      const x = Math.round((this.width - boardW) / 2);
+      this.drawCard(x, BOARD_Y, boardW, BOARD_H, 11);
+      ctx.save();
+      drawRoundedRect(ctx, x, BOARD_Y, boardW, BOARD_H, 11);
+      ctx.clip();
+      ctx.fillStyle = "#10b981";
+      ctx.fillRect(x, BOARD_Y, 5, BOARD_H);
+      ctx.restore();
+      ctx.font = NAME_FONT;
+      ctx.fillStyle = INK;
+      ctx.textAlign = "left";
+      ctx.fillText(title, x + 18, midY + 1);
+      const px = x + 18 + titleW + 14;
+      drawRoundedRect(ctx, px, midY - 12, pillW, 24, 12);
+      ctx.fillStyle = "#d1fae5";
+      ctx.fill();
+      ctx.font = PILL_FONT;
+      ctx.fillStyle = "#047857";
+      ctx.textAlign = "center";
+      ctx.fillText(pillText, px + pillW / 2, midY + 1);
+      ctx.restore();
+      return;
+    }
+
+    if (ui.mode === "volley") {
+      ctx.save();
+      ctx.textBaseline = "middle";
+      const rivalMatch = /^rival_(\d+)/i.exec(ui.blueName);
+      const leftName = "reference";
+      const rightName = rivalMatch ? `rival-${rivalMatch[1]}` : ui.orangeName !== "-" ? ui.orangeName : "self-play rival";
+      const pillText = "SKY VOLLEY · 700 uu NET";
+      ctx.font = NAME_FONT;
+      const nameW = Math.ceil(Math.max(ctx.measureText(leftName).width, ctx.measureText(rightName).width));
+      ctx.font = PILL_FONT;
+      const pillW = Math.ceil(ctx.measureText(pillText).width) + 22;
+      const sideW = nameW + NAME_PAD * 2;
+      const centerW = pillW + 20;
+      const boardW = sideW * 2 + centerW;
+      const x = Math.round((this.width - boardW) / 2);
+      const right = x + boardW;
+      this.drawCard(x, BOARD_Y, boardW, BOARD_H, 11);
+      ctx.save();
+      drawRoundedRect(ctx, x, BOARD_Y, boardW, BOARD_H, 11);
+      ctx.clip();
+      ctx.fillStyle = TEAM_COLOR.blue;
+      ctx.fillRect(x, BOARD_Y, 5, BOARD_H);
+      ctx.fillStyle = TEAM_COLOR.orange;
+      ctx.fillRect(right - 5, BOARD_Y, 5, BOARD_H);
+      ctx.restore();
+      ctx.font = NAME_FONT;
+      ctx.fillStyle = INK;
+      ctx.textAlign = "right";
+      ctx.fillText(leftName, x + NAME_PAD + nameW, midY + 1);
+      ctx.textAlign = "left";
+      ctx.fillText(rightName, right - NAME_PAD - nameW, midY + 1);
+      drawRoundedRect(ctx, (this.width - pillW) / 2, midY - 12, pillW, 24, 12);
+      ctx.fillStyle = "#fef3c7";
+      ctx.fill();
+      ctx.font = PILL_FONT;
+      ctx.fillStyle = "#b45309";
+      ctx.textAlign = "center";
+      ctx.fillText(pillText, this.width / 2, midY + 1);
+      ctx.restore();
+      return;
+    }
+
+    const style =
+      ui.physicsProfile === "lunar_drift" || ui.physicsProfile === "crosswind_gale"
+        ? MUTATOR_STYLE[ui.physicsProfile]
+        : null;
+    const pillText = style ? style.pill : ui.mode.toUpperCase();
 
     ctx.save();
     ctx.textBaseline = "middle";
