@@ -31,7 +31,7 @@ for bin in "$AGENT_BIN" "$PROBED_BIN" "$VERIFIER_BIN"; do
 done
 
 V1_TASKS=(aerial-control-gauntlet rule-discovery-lunar-drift rule-discovery-crosswind squad-3v3-coordination)
-V2_TASKS=(missing-law waggle-dance sky-courier)
+V2_TASKS=(sky-courier crossed-wires sky-volley)
 TASKS=("${V1_TASKS[@]}" "${V2_TASKS[@]}")
 if [ $# -gt 0 ]; then TASKS=("$@"); fi
 WORK="$(mktemp -d)"
@@ -96,13 +96,13 @@ expect_reward() {
 }
 
 section "1. Binary separation"
-# v1.1 worlds and grader | v2 grader | identifiers of the v2 law (ml_*) and scouts (wd_*)
-LEAK_RE='mystery_|lunar_drift|crosswind_gale|heavy_zero_boost|eval-suite|gauntlet|frontier|max_rms|min_rounds|min_beacons|(^|[^a-z0-9_])(ml|wd)_[a-z]'
+# v1.1 worlds and grader | v2 grader | identifiers of the sky volley rivals (sv_*)
+LEAK_RE='mystery_|lunar_drift|crosswind_gale|heavy_zero_boost|eval-suite|gauntlet|frontier|min_beacons|(^|[^a-z0-9_])sv_[a-z]'
 record "$(grep -qF "$LEAK_RE" "$SCRIPT_DIR/docker/Dockerfile.base" && echo 1 || echo 0)" \
   "Dockerfile.base refuses the same strings"
 # The pattern must recognise what it is there to catch.
-for file in missing-law/environment/law.js waggle-dance/environment/scout.js waggle-dance/environment/profile.json; do
-  record "$(grep -qiE "$LEAK_RE" "$SCRIPT_DIR/tasks/$file" && echo 1 || echo 0)" "leak pattern matches $file"
+for file in "$SCRIPT_DIR"/tasks/sky-volley/environment/*.js "$SCRIPT_DIR/tasks/crossed-wires/tests/suite.json"; do
+  record "$(grep -qiE "$LEAK_RE" "$file" && echo 1 || echo 0)" "leak pattern matches ${file#"$SCRIPT_DIR/tasks/"}"
 done
 for bin in "$AGENT_BIN" "$PROBED_BIN"; do
   leaks="$(strings "$bin" | grep -icE "$LEAK_RE" || true)"
@@ -135,10 +135,25 @@ NOP_CONTROLS='{ throttle: 0, steer: 0, pitch: 0, yaw: 0, roll: 0, jump: false, b
 # spend_probe <task>: use one probe of the running daemon; prints its JSON reply.
 spend_probe() {
   case "$1" in
-    missing-law) "$AGENT_BIN" probe --throw '{"pos": [0, 0, 900], "secs": 0.5}' --json ;;
-    waggle-dance) "$AGENT_BIN" probe --scout 0 --bot "$WORK/$1/nop/bot.js" --json ;;
+    sky-volley) "$AGENT_BIN" probe --rival 0 --bot "$WORK/$1/nop/bot.js" --json ;;
     *) "$AGENT_BIN" probe --scenario ball_drop --secs 0.5 --json ;;
   esac
+}
+
+# build_ablation <file> <out>: some ablations change a bot that is already here instead of repeating it. Their lines
+# `// extends <path below harbor/>` name what comes first: one script, then others in blocks of their own.
+build_ablation() {
+  local base first=1
+  : >"$2"
+  while read -r base; do
+    if [ "$first" -eq 1 ]; then
+      cat "$SCRIPT_DIR/$base" >>"$2"
+      first=0
+    else
+      { echo "{"; cat "$SCRIPT_DIR/$base"; echo "}"; } >>"$2"
+    fi
+  done < <(sed -n 's|^// extends ||p' "$1")
+  cat "$1" >>"$2"
 }
 
 check_task() { # <task>
@@ -157,21 +172,13 @@ check_task() { # <task>
   grep -E "EvalSuite|MATCHES" "$LAST_LOGS.log" || true
 
   mkdir -p "$state/nop" "$state/broken" "$state/noexport" "$state/empty"
-  if [ "$t" = missing-law ]; then
-    submission=law.js
-    echo 'var law = { step() { return { ball: [0, 0, 0] }; } };' >"$state/nop/law.js"
-    echo 'var law = { step(s) { return {' >"$state/broken/law.js"
-    echo 'var law = {};' >"$state/noexport/law.js"
-  else
-    submission=bot.js
-    echo "globalThis.step = () => ({ controls: $NOP_CONTROLS });" >"$state/nop/bot.js"
-    echo 'var RocketBotModule = { bot: { step(obs) { return {' >"$state/broken/bot.js"
-    echo 'var RocketBotModule = { bot: {} };' >"$state/noexport/bot.js"
-  fi
+  echo "globalThis.step = () => ({ controls: $NOP_CONTROLS });" >"$state/nop/bot.js"
+  echo 'var RocketBotModule = { bot: { step(obs) { return {' >"$state/broken/bot.js"
+  echo 'var RocketBotModule = { bot: {} };' >"$state/noexport/bot.js"
   expect_reward 0.0000 "$t" "$state/nop" "no-op"
   expect_reward 0.0000 "$t" "$state/broken" "syntax error"
   expect_reward 0.0000 "$t" "$state/noexport" "missing export"
-  expect_reward 0.0000 "$t" "$state/empty" "missing $submission"
+  expect_reward 0.0000 "$t" "$state/empty" "missing bot.js"
 
   if [ "$hidden" -eq 1 ]; then
     section "4. Probe budget: $t"
@@ -191,7 +198,7 @@ check_task() { # <task>
       ok="$(python3 - "$state/refused.json" "$rc" "$max" <<'PY'
 import json, sys
 r = json.load(open(sys.argv[1]))
-print(int(sys.argv[2] == "3" and r["error"]["code"] == "budget_exhausted" and "samples" not in r and r["probes_used"] == int(sys.argv[3])))
+print(int(sys.argv[2] == "3" and r["error"]["code"] == "budget_exhausted" and not {"samples", "rallies"} & r.keys() and r["probes_used"] == int(sys.argv[3])))
 PY
 )"
       record "$ok" "$t: probe $((max + 1)) refused$when (exit $rc)"
@@ -219,7 +226,7 @@ PY
     for file in "$SCRIPT_DIR/ablations/$t"/*.js; do
       name="$(basename "$file" .js)"
       mkdir -p "$state/ablation-$name"
-      cp "$file" "$state/ablation-$name/$submission"
+      build_ablation "$file" "$state/ablation-$name/bot.js"
       expect_reward 0.0000 "$t" "$state/ablation-$name" "$name"
       grep -oE "Drills [0-9]+/[0-9]+" "$LAST_LOGS.log" | sed 's/^/         /'
     done

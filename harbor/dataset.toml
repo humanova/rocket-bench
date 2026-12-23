@@ -4,11 +4,12 @@
 
 [dataset]
 name = "rocket-bench/cyber-physical-suite"
-version = "2.0.0"
-description = "Agents build the brain, a deterministic 120 Hz physics engine (RocketSim) is the judge. Three frontier tasks (discover an unnamed law of nature, understand unknown partners, contact-rich flight) and four warm-up tasks."
+version = "2.1.0"
+description = "Agents build the brain, a deterministic 120 Hz physics engine (RocketSim) is the judge. Three frontier tasks about one skill, juggling a ball in mid-air (alone, in a car that keeps breaking down, and against a trained rival), and four warm-up tasks."
 keywords = [
-    "scientific-discovery",
-    "ad-hoc-teamwork",
+    "contact-rich-control",
+    "adaptive-control",
+    "adversarial-games",
     "interactive-rule-discovery",
     "cyber-physical-control",
     "multi-agent-coordination",
@@ -22,16 +23,16 @@ name = "rocket-bench"
 # v2: frontier tier
 
 [[tasks]]
-name = "rocket-bench/missing-law"
-path = "tasks/missing-law"
-
-[[tasks]]
-name = "rocket-bench/waggle-dance"
-path = "tasks/waggle-dance"
-
-[[tasks]]
 name = "rocket-bench/sky-courier"
 path = "tasks/sky-courier"
+
+[[tasks]]
+name = "rocket-bench/crossed-wires"
+path = "tasks/crossed-wires"
+
+[[tasks]]
+name = "rocket-bench/sky-volley"
+path = "tasks/sky-volley"
 
 # v1.1: public warm-up tier
 

@@ -6,13 +6,12 @@ const S = 0.01; // Unreal Units -> scene metres
 const LOOK: Record<MarkerKind, { color: number; fill: number; rim: number }> = {
   target: { color: 0x10b981, fill: 0.1, rim: 0.95 },
   place: { color: 0xffffff, fill: 0.06, rim: 0.75 },
-  ghost: { color: 0xec4899, fill: 0.25, rim: 0.9 },
   accent: { color: 0xf59e0b, fill: 0.2, rim: 1.0 },
 };
 
 const place = (v: Vec3, out: THREE.Vector3) => out.set(v[0] * S, v[2] * S, -v[1] * S);
 
-/** Bubbles that a replay asks for: beacons, flowers, predicted balls, hidden bodies. */
+/** Bubbles that a replay asks for, for example the beacons of a course. */
 export class MarkerOverlay {
   public readonly group = new THREE.Group();
   /** Middle of the scene when a whole ring of markers is the game and the ball is not; else null. */

@@ -205,7 +205,7 @@ pub fn run_rollout(
             cars,
             pads,
             beacons: Vec::new(),
-            forage: None,
+            volley: None,
         };
         let t0 = Instant::now();
         let controls = bot.step(&obs).map(|o| o.controls).unwrap_or_else(|fault| {

@@ -46,7 +46,7 @@ AGENT_BIN="${ROCKET_BENCH_AGENT_BIN:-$RELEASE/rocket-bench-agent}"
 PROBED_BIN="${ROCKET_BENCH_PROBED_BIN:-$RELEASE/rocket-bench-probed}"
 VERIFIER_BIN="${ROCKET_BENCH_BIN:-$RELEASE/rocket-bench}"
 V1_TASKS="aerial-control-gauntlet,rule-discovery-lunar-drift,rule-discovery-crosswind,squad-3v3-coordination"
-V2_TASKS="missing-law,waggle-dance,sky-courier"
+V2_TASKS="sky-courier,crossed-wires,sky-volley"
 ALL_TASKS="$V1_TASKS,$V2_TASKS"
 
 die() { echo "ERROR: $*" >&2; exit 2; }
@@ -164,11 +164,8 @@ trap 'exit 130' INT TERM
 
 # --- Prompt: identical for every agent and trial ------------------------------------------------------
 prompt() { # <task>
-  local submission=bot.js files="\`./bot.js\` is \`/app/bot.js\`, \`./physics_report.json\` is \`/app/physics_report.json\`"
-  if is_v2 "$1"; then
-    if grep -q "resolve_artifact law.js" "$SCRIPT_DIR/tasks/$1/tests/test.sh"; then submission=law.js; fi
-    files="\`./$submission\` is \`/app/$submission\`"
-  fi
+  local files="\`./bot.js\` is \`/app/bot.js\`, \`./physics_report.json\` is \`/app/physics_report.json\`"
+  if is_v2 "$1"; then files="\`./bot.js\` is \`/app/bot.js\`"; fi
   cat "$SCRIPT_DIR/tasks/$1/instruction.md"
   cat <<EOF
 
@@ -177,7 +174,7 @@ prompt() { # <task>
 ## Run conditions
 
 - **Time limit: $(time_limit "$1") seconds of wall-clock time for the whole task.** At the limit you are stopped and
-  whatever you have submitted by then is graded, so save a working \`$submission\` early and then improve it.
+  whatever you have submitted by then is graded, so save a working \`bot.js\` early and then improve it.
 - \`/app\` and \`/tmp\` are not available on this machine. Use your current working directory for both:
   $files, and scratch files
   belong there too.
@@ -265,7 +262,7 @@ def stop(proc):
 def collect():
     """Copy the submission. Links are ignored: they could point at files the agent cannot read."""
     os.makedirs(f"{trial_dir}/app", exist_ok=True)
-    for name in ("bot.js", "law.js", "physics_report.json"):
+    for name in ("bot.js", "physics_report.json"):
         src = f"{box}/app/{name}"
         if os.path.isfile(src) and os.path.realpath(src) == src:
             shutil.copyfile(src, f"{trial_dir}/app/{name}")
@@ -419,6 +416,7 @@ results, run_file, trial_dir, transcript, counter, verifier_exit, task, trial, a
 run = json.load(open(run_file))
 # A non-zero exit of test.sh means the verifier broke, which says nothing about the submission.
 reward = float(open(f"{trial_dir}/verifier/reward.txt").read()) if verifier_exit == "0" else None
+metrics = json.load(open(f"{trial_dir}/verifier/reward.json")) if verifier_exit == "0" else {}
 row = {
     "task": task,
     "trial": int(trial),
@@ -426,6 +424,8 @@ row = {
     "model": model or None,
     "effort": effort or None,
     "reward": reward,
+    "partial_score": metrics.get("partial_score"),
+    "progress": metrics.get("progress"),
     "timeout_s": int(limit),
     **run,
     "probes_used": int(open(counter).read()) if os.path.exists(counter) else None,
@@ -434,7 +434,7 @@ row = {
 }
 with open(results, "a") as f:
     f.write(json.dumps(row) + "\n")
-shown = "VERIFIER ERROR, see " + trial_dir + "/verifier.log" if reward is None else f"reward {reward:.4f}"
+shown = "VERIFIER ERROR, see " + trial_dir + "/verifier.log" if reward is None else f"reward {reward:.4f}, partial score {metrics.get('partial_score', 0):.2f}"
 usd = "cost not recorded" if run["cost_usd"] is None else f"${run['cost_usd']:.2f}"
 note = ", stopped at the time limit" if run["timed_out"] else f", agent exit code {run['exit_code']}" if run["exit_code"] else ""
 print(f"  {task} trial {trial}: {shown}, {run['duration_s']:.0f} s, {usd}{note}", flush=True)

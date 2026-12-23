@@ -1,89 +1,49 @@
-//! Grading for the v2 tasks: laws of nature, foraging games and courier runs.
+//! Grading for the v2 tasks: courier runs, broken or not, and sky volley.
 //!
 //! Every graded unit becomes one ordinary drill case, so pass rates, category floors and reports
 //! work exactly as they do for the v1.1 suites.
 
 use anyhow::{Context as _, Result, ensure};
-use rocket_bench_protocol::{
-    BotController, BotErrorLog, GauntletCaseResult, Marker, MarkerKind, ReplayFile, WorldLaw,
-};
-use rocket_bench_runtime::JsLaw;
+use rocket_bench_protocol::{BotController, BotErrorLog, GauntletCaseResult, ReplayFile};
+use rocket_bench_runtime::JsBot;
 use rocket_bench_sim::courier::run_courier;
-use rocket_bench_sim::episode::EpisodeTrace;
-use rocket_bench_sim::forage::{load_scout, run_forage};
-use rocket_bench_sim::lab::{Throw, trace_throw};
-use rocket_bench_sim::{MutatorSpec, ensure_rocketsim_initialized};
+use rocket_bench_sim::ensure_rocketsim_initialized;
+use rocket_bench_sim::volley::run_rally;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
 
 /// QuickJS may use 1 MB of native stack on top of the simulator's own frames.
 const WORKER_STACK: usize = 16 * 1024 * 1024;
 
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ThrowCase {
-    pub category: String,
-    pub name: String,
-    pub throw: Throw,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct ForageCase {
-    pub category: String,
-    pub name: String,
-    pub seed: u64,
-    /// Handed to the scout script unread.
-    pub traits: serde_json::Value,
-}
-
-/// What a v2 suite grades. Script files are read from the directory of `suite.json`.
+/// What a v2 suite grades.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum FrontierSpec {
-    /// The submission is a law; it has to move the ball the way the true law does.
-    Law {
-        law_file: String,
-        /// Largest accepted RMS distance between the two flights (uu).
-        max_rms: f32,
-        cases: Vec<ThrowCase>,
-    },
-    /// The submission is a forager; it has to understand scouts it has never met.
-    Forage {
-        scout_file: String,
-        salt: u64,
-        /// Rounds to win per game.
-        min_rounds: u32,
-        cases: Vec<ForageCase>,
-    },
-    /// The submission is a courier; it has to keep going.
+    /// Fly courses until something lands or time is up.
     Courier {
         /// Beacons to visit per run.
         min_beacons: u32,
+        /// The car keeps breaking down on the way.
+        #[serde(default)]
+        broken: bool,
+        seeds: Vec<u64>,
+    },
+    /// Win rallies. Every rival plays every seed and is a category of its own, `rival_0` onwards.
+    Volley {
+        /// Bot scripts in the directory of `suite.json`.
+        rival_files: Vec<String>,
         seeds: Vec<u64>,
     },
 }
 
-/// What was handed in. Loading errors are the submitter's; everything else is ours.
-pub enum Submission<'a> {
-    Bot(&'a (dyn Fn() -> Result<Box<dyn BotController>> + Sync)),
-    /// Source code of a law.
-    Law(&'a str),
-}
-
-impl Submission<'_> {
-    /// Fails if the submission cannot even be loaded.
-    pub fn check(&self) -> Result<String> {
-        match self {
-            Self::Bot(make) => Ok(make()?.id().to_string()),
-            Self::Law(source) => JsLaw::from_source(source).map(|_| "js:law".to_string()),
-        }
-    }
-}
+/// Loads a fresh copy of the submitted bot. Its errors are the submitter's; all others are ours.
+pub type MakeBot<'a> = &'a (dyn Fn() -> Result<Box<dyn BotController>> + Sync);
 
 /// One graded unit with the evidence behind it.
 pub struct GradedCase {
     pub result: GauntletCaseResult,
+    /// How close the case came to passing (0..=1). Diagnostic only.
+    pub progress: f32,
     pub errors: BotErrorLog,
     pub replay: ReplayFile,
 }
@@ -112,58 +72,62 @@ fn par_map<T: Sync, R: Send>(items: &[T], f: impl Fn(&T) -> Result<R> + Sync) ->
     done.into_iter().map(|(_, r)| r).collect()
 }
 
-fn script(dir: &Path, name: &str) -> Result<String> {
-    let path = dir.join(name);
-    std::fs::read_to_string(&path).with_context(|| format!("Reading {}", path.display()))
+fn fly(seed: u64, min_beacons: u32, broken: bool, bot: Box<dyn BotController>) -> Result<GradedCase> {
+    let (r, trace) = run_courier(seed, broken, bot)?;
+    let name = format!("run_{seed}");
+    let score = |i: usize| (r.visits.iter().filter(|&&v| v <= trace.frames[i].t).count() as u16, 0);
+    Ok(GradedCase {
+        progress: (r.score as f32 / min_beacons.max(1) as f32).min(1.0),
+        replay: trace.to_replay("courier", &name, seed, &score),
+        result: GauntletCaseResult {
+            category: "courier".into(),
+            name,
+            passed: r.score >= min_beacons,
+            elapsed_secs: r.secs,
+            detail: format!(
+                "{} beacons (needs {min_beacons}); {}",
+                r.score,
+                r.ended.as_deref().unwrap_or("flew to the end")
+            ),
+        },
+        errors: r.bot_errors,
+    })
 }
 
-/// RMS distance between the balls of two recordings.
-fn rms(a: &EpisodeTrace, b: &EpisodeTrace) -> f32 {
-    let sum: f32 = a
-        .frames
-        .iter()
-        .zip(&b.frames)
-        .map(|(p, q)| (0..3).map(|i| (p.ball.pos[i] - q.ball.pos[i]).powi(2)).sum::<f32>())
-        .sum();
-    (sum / a.frames.len().max(1) as f32).sqrt()
-}
-
-fn grade_throw(truth: &str, submitted: &str, max_rms: f32, case: &ThrowCase) -> Result<GradedCase> {
-    let world = MutatorSpec::default();
-    let run = |source: &str| -> Result<EpisodeTrace> {
-        let mut law = JsLaw::from_source(source)?;
-        trace_throw(&world, Some(&mut law as &mut dyn WorldLaw), &case.throw)
-    };
-    let mut actual = run(truth)?;
-    ensure!(actual.law_errors.fault_count == 0, "the true law faults: {:?}", actual.law_errors.messages);
-    let guess = run(submitted)?;
-    let error = rms(&actual, &guess);
-    for ((f, g), markers) in actual.frames.iter().zip(&guess.frames).zip(&mut actual.markers) {
-        markers.push(Marker { pos: g.ball.pos, radius: 91.25, kind: MarkerKind::Ghost });
-        // A law may reveal, for replays, where the thing behind it is.
-        let at = f.law_debug.as_ref().and_then(|d| d.get("pos")).cloned();
-        if let Some(pos) = at.and_then(|v| serde_json::from_value(v).ok()) {
-            markers.push(Marker { pos, radius: 160.0, kind: MarkerKind::Accent });
-        }
+fn play(seed: u64, number: usize, rival: &str, bot: Box<dyn BotController>) -> Result<GradedCase> {
+    let rival = JsBot::from_source("rival".into(), rival)?;
+    let (r, trace) = run_rally(seed, bot, Box::new(rival))?;
+    if let Some(e) = &r.rival_errors {
+        anyhow::bail!("rival {number} faults on seed {seed}: {:?}", e.messages);
     }
-    let result = GauntletCaseResult {
-        category: case.category.clone(),
-        name: case.name.clone(),
-        passed: error <= max_rms,
-        elapsed_secs: actual.secs(),
-        detail: format!("RMS error {error:.1} uu (limit {max_rms})"),
-    };
-    let replay = actual.to_replay("law", &case.name, 0, &|_| 0);
-    Ok(GradedCase { result, errors: guess.law_errors, replay })
+    let name = format!("rival_{number}_rally_{seed}");
+    // The point is only on the board when the rally is over.
+    let last = trace.frames.len() - 1;
+    let score = |i: usize| (u16::from(i == last && r.won()), u16::from(i == last && r.winner.as_deref() == Some("rival")));
+    Ok(GradedCase {
+        progress: if r.won() { 1.0 } else { 0.0 },
+        replay: trace.to_replay("volley", &name, seed, &score),
+        result: GauntletCaseResult {
+            category: format!("rival_{number}"),
+            name,
+            passed: r.won(),
+            elapsed_secs: r.secs,
+            detail: match (&r.winner, &r.reason) {
+                (Some(_), Some(why)) if r.won() => format!("won, the rival {why} ({} crossings)", r.crossings),
+                (Some(_), Some(why)) => format!("lost, {why} ({} crossings)", r.crossings),
+                _ => format!("nobody won ({} crossings)", r.crossings),
+            },
+        },
+        errors: r.bot_errors,
+    })
 }
 
 impl FrontierSpec {
     /// Number of graded units.
     pub fn len(&self) -> usize {
         match self {
-            Self::Law { cases, .. } => cases.len(),
-            Self::Forage { cases, .. } => cases.len(),
             Self::Courier { seeds, .. } => seeds.len(),
+            Self::Volley { rival_files, seeds } => rival_files.len() * seeds.len(),
         }
     }
 
@@ -171,66 +135,25 @@ impl FrontierSpec {
         self.len() == 0
     }
 
-    /// Grade a submission that already passed [`Submission::check`].
-    pub fn grade(&self, dir: &Path, submission: &Submission) -> Result<Vec<GradedCase>> {
-        match (self, submission) {
-            (Self::Law { law_file, max_rms, cases }, Submission::Law(source)) => {
-                let truth = script(dir, law_file)?;
-                par_map(cases, |c| grade_throw(&truth, source, *max_rms, c))
+    /// Grade a bot that is known to load. Files of the suite are read from `dir`.
+    pub fn grade(&self, dir: &Path, bot: MakeBot) -> Result<Vec<GradedCase>> {
+        ensure!(!self.is_empty(), "the suite grades nothing");
+        match self {
+            Self::Courier { min_beacons, broken, seeds } => {
+                par_map(seeds, |&seed| fly(seed, *min_beacons, *broken, bot()?))
             }
-            (Self::Forage { scout_file, salt, min_rounds, cases }, Submission::Bot(make)) => {
-                let scout_source = script(dir, scout_file)?;
-                par_map(cases, |c| {
-                    let scout = load_scout(&scout_source, &c.traits)?;
-                    let (report, trace) = run_forage(c.seed, *salt, make()?, Box::new(scout))?;
-                    if let Some(e) = &report.scout_errors {
-                        anyhow::bail!("the scout of {} faults: {:?}", c.name, e.messages);
-                    }
-                    let closed: Vec<f32> =
-                        report.rounds.iter().filter(|r| r.correct).map(|r| r.closed).collect();
-                    let score = |i: usize| {
-                        let t = trace.frames[i].t;
-                        closed.iter().filter(|&&c| c <= t).count() as u16
-                    };
-                    Ok(GradedCase {
-                        result: GauntletCaseResult {
-                            category: c.category.clone(),
-                            name: c.name.clone(),
-                            passed: report.score >= *min_rounds,
-                            elapsed_secs: trace.secs(),
-                            detail: format!(
-                                "{}/{} rounds right (needs {min_rounds})",
-                                report.score,
-                                report.rounds.len()
-                            ),
-                        },
-                        replay: trace.to_replay("forage", &c.name, c.seed, &score),
-                        errors: report.bot_errors,
+            Self::Volley { rival_files, seeds } => {
+                let rivals = rival_files
+                    .iter()
+                    .map(|name| {
+                        let path = dir.join(name);
+                        std::fs::read_to_string(&path).with_context(|| format!("Reading {}", path.display()))
                     })
-                })
+                    .collect::<Result<Vec<_>>>()?;
+                let cases: Vec<(usize, u64)> =
+                    (0..rivals.len()).flat_map(|r| seeds.iter().map(move |&s| (r, s))).collect();
+                par_map(&cases, |&(r, seed)| play(seed, r, &rivals[r], bot()?))
             }
-            (Self::Courier { min_beacons, seeds }, Submission::Bot(make)) => par_map(seeds, |&seed| {
-                let (r, trace) = run_courier(seed, make()?)?;
-                let name = format!("run_{seed}");
-                let score = |i: usize| r.visits.iter().filter(|&&v| v <= trace.frames[i].t).count() as u16;
-                Ok(GradedCase {
-                    result: GauntletCaseResult {
-                        category: "courier".into(),
-                        name: name.clone(),
-                        passed: r.score >= *min_beacons,
-                        elapsed_secs: r.secs,
-                        detail: format!(
-                            "{} beacons (needs {min_beacons}); {}",
-                            r.score,
-                            r.ended.as_deref().unwrap_or("flew to the end")
-                        ),
-                    },
-                    replay: trace.to_replay("courier", &name, seed, &score),
-                    errors: r.bot_errors,
-                })
-            }),
-            (Self::Law { .. }, _) => anyhow::bail!("this suite grades a law, not a bot"),
-            _ => anyhow::bail!("this suite grades a bot, not a law"),
         }
     }
 }

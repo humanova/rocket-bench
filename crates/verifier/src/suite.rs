@@ -1,6 +1,6 @@
 //! Declarative suite scoring behind `rocket-bench eval-suite`.
 
-use crate::frontier::{FrontierSpec, Submission};
+use crate::frontier::{FrontierSpec, MakeBot};
 use crate::gauntlet::gauntlet_drills;
 use crate::profiles::resolve_profile;
 use anyhow::{Context as _, Result};
@@ -172,6 +172,9 @@ pub struct SuiteEvalReport {
     pub reward: f32,
     /// Smooth diagnostic score (`0.0..=1.0`). Never use it as the pass criterion.
     pub partial_score: f32,
+    /// v2 suites: mean progress of the cases, e.g. beacons visited out of those required. Diagnostic only.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub progress: Option<f32>,
     /// Set when the submission could not be loaded at all (syntax error, missing export, ...).
     pub load_error: Option<String>,
     pub bot_errors: BotErrorLog,
@@ -208,6 +211,9 @@ impl SuiteEvalReport {
         put("reward", self.reward.into());
         put("partial_score", self.partial_score.into());
         put("drill_pass_rate", self.drill_pass_rate.into());
+        if let Some(p) = self.progress {
+            put("progress", p.into());
+        }
         put("physics_pass_rate", self.physics_pass_rate.into());
         put("bot_faults", self.bot_errors.fault_count.into());
         put("load_failed", f64::from(u8::from(self.load_error.is_some())));
@@ -451,17 +457,17 @@ impl DrillTally {
     }
 }
 
-/// Score a submission against a v2 suite whose files live in `dir`. `replays` receives one replay
+/// Score a bot against a v2 suite whose files live in `dir`. `replays` receives one replay
 /// per case.
 pub fn run_frontier_suite(
     suite: &ScenarioSuiteSpec,
     dir: &Path,
-    submission: &Submission,
+    make_bot: MakeBot,
     mut replays: impl FnMut(&str, &ReplayFile) -> Result<()>,
 ) -> Result<SuiteEvalReport> {
     let spec = suite.frontier.as_ref().context("not a v2 suite")?;
-    let bot_id = match submission.check() {
-        Ok(id) => id,
+    let bot_id = match make_bot() {
+        Ok(bot) => bot.id().to_string(),
         Err(e) => {
             let reason = format!("Submission failed to load: {e:#}");
             return Ok(SuiteEvalReport::rejected(&suite.suite_id, "unloadable", reason));
@@ -469,7 +475,9 @@ pub fn run_frontier_suite(
     };
     let mut bot_errors = BotErrorLog::default();
     let mut drill_cases = Vec::with_capacity(spec.len());
-    for case in spec.grade(dir, submission)? {
+    let mut progress = 0.0;
+    for case in spec.grade(dir, make_bot)? {
+        progress += case.progress / spec.len() as f32;
         replays(&case.result.name, &case.replay)?;
         bot_errors.absorb(&case.result.name, case.errors);
         drill_cases.push(case.result);
@@ -483,6 +491,7 @@ pub fn run_frontier_suite(
         passed,
         reward: if passed { 1.0 } else { 0.0 },
         partial_score: tally.pass_rate,
+        progress: Some(progress),
         bot_errors,
         drills_passed: tally.passed,
         drills_total: tally.total,
@@ -558,6 +567,7 @@ pub fn run_scenario_suite(
         passed,
         reward: if passed { 1.0 } else { 0.0 },
         partial_score: parts.iter().sum::<f32>() / parts.len().max(1) as f32,
+        progress: None,
         load_error: None,
         bot_errors,
         drills_passed: tally.passed,

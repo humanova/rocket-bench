@@ -7,7 +7,7 @@ pub mod gauntlet;
 pub mod profiles;
 pub mod suite;
 
-pub use frontier::{FrontierSpec, Submission};
+pub use frontier::{FrontierSpec, MakeBot};
 pub use gauntlet::{gauntlet_drills, run_gauntlet, run_gauntlet_with_mutators};
 pub use profiles::{named_profile, resolve_profile};
 pub use suite::{

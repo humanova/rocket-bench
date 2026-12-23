@@ -84,24 +84,19 @@ export interface BotObservation {
   pads: PadSnapshot[];
   /** Courier runs only: the next beacon the ball has to visit, then the one after it. */
   beacons?: [number, number, number][];
-  /** Foraging games only. */
-  forage?: ForageView;
+  /** Sky volley only: the state of the rally. */
+  volley?: VolleyView;
 }
 
-export interface ForageView {
-  /** Counted from 0. */
-  round: number;
-  rounds: number;
-  /** False during the break before each round, when picks do not count. */
-  open: boolean;
-  /** Seconds until the break or the round ends. */
-  time_left: number;
-  flowers: [number, number, number][];
-  /** How the previous round ended; null in round 0. */
-  last: { nectar: number; picked: number | null } | null;
-  score: number;
-  /** Where the nectar is. Only the scout can see it. */
-  nectar?: number;
+export interface VolleyView {
+  /** The ball is on your side. */
+  mine: boolean;
+  /** Seconds the ball may still stay on the side where it is. */
+  clock: number;
+  /** How often it has crossed the net in this rally. */
+  crossings: number;
+  /** You were the last to touch it; the server counts as the first. */
+  touched_last: boolean;
 }
 
 export interface MatchMeta {

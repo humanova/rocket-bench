@@ -7,9 +7,9 @@ score 1.0, and a submission that does nothing must score 0.0.
 
 | Task | Submission | Pass condition | Reference solution |
 | :--- | :--- | :--- | :--- |
-| [`missing-law`](tasks/missing-law/) | `law.js` | 28/32 unseen throws within 30 uu RMS, 6/8 of every kind | 32/32, worst error 5 uu, 14 of 16 probes |
-| [`waggle-dance`](tasks/waggle-dance/) | `bot.js` | 36/40 games with strangers, a game being 8/12 rounds | 40/40, 10 of 20 visits |
 | [`sky-courier`](tasks/sky-courier/) | `bot.js` | 18/20 flights of 45 s with at least 10 beacons | 20/20, worst flight 14 beacons |
+| [`crossed-wires`](tasks/crossed-wires/) | `bot.js` | 17/20 flights of 45 s with at least 8 beacons, in a car that keeps breaking | 19/20, 14 beacons in a typical flight |
+| [`sky-volley`](tasks/sky-volley/) | `bot.js` | 12/20 rallies against each of three hidden rivals | 19, 18 and 18 of 20, 3 of 12 visits |
 
 **Warm-up tier (v1.1)**, 900 s:
 
@@ -26,15 +26,17 @@ Every gate and tolerance is stated in the task's `instruction.md`; a test fails 
 
 | Binary | Where | Contents |
 | :--- | :--- | :--- |
-| `rocket-bench-agent` | agent container, as `rocket-bench` | Simulator, practice drills, sparring, the v2 games, probe client. No hidden physics, partners, graded cases or scoring |
-| `rocket-bench-probed` | agent container, root only (0700) | Reads the hidden world from `/etc/rocket-bench` (`profile.json` and, in v2, `law.js` or `scout.js`, all 0600), answers on a Unix socket, counts probes in `/var/lib/rocket-bench` (0700). No compiled-in worlds or drills |
+| `rocket-bench-agent` | agent container, as `rocket-bench` | Simulator, practice drills, sparring, the v2 games, probe client. No hidden physics, rivals, graded cases or scoring |
+| `rocket-bench-probed` | agent container, root only (0700) | Reads the hidden world from `/etc/rocket-bench` (`profile.json` and, for `sky-volley`, the three rivals, all 0600), answers on a Unix socket, counts probes in `/var/lib/rocket-bench` (0700). No compiled-in worlds or drills |
 | `rocket-bench` | verifier container only | Everything |
 
-- **`simulate`**, **`match`**, **`throw`**, **`forage`** and **`courier`** are unlimited and run under physics, laws and partners the caller
-  chooses. **`probe`** runs in the hidden world, 12 to 20 times depending on the task. A request cannot name a world, change the
-  limit or pass a file path, and a probe is recorded on disk before it runs.
-- **Hidden laws and scouts are scripts, not Rust.** They are loaded at run time by the daemon and the verifier, so they cannot leak
-  through a binary. Their identifiers carry the prefixes `ml_` and `wd_`, and builds fail if either shows up in an agent-side binary.
+- **`simulate`**, **`match`**, **`courier`** and **`volley`** are unlimited and run under physics and against opponents the caller chooses.
+  **`probe`** runs in the hidden world, 12 times per task. A request cannot name a world, change the limit or pass a file path, and a
+  probe is recorded on disk before it runs.
+- **Hidden rivals are scripts, not Rust.** They are loaded at run time by the daemon and the verifier, so they cannot leak through a
+  binary. Their identifiers carry the prefix `sv_`, and builds fail if it shows up in an agent-side binary.
+- **Nothing is hidden in `sky-courier` and `crossed-wires` except the graded seeds.** Bots are not told the seed of their run, and the
+  graded seeds of `crossed-wires` have 16 digits, so that nobody can guess the coming breakdowns from the start of a run.
 - The daemon starts from the image entrypoint, and the task's health check starts it again if a provider skips entrypoints.
   Agent commands run as the unprivileged user `agent`.
 - `tests/test.sh` records a zero before it starts. Syntax errors, missing exports, crashes and slow bots are graded 0 with an
@@ -49,7 +51,8 @@ cargo build --release        # from the repository root
 
 This runs the real solutions with the real agent binary against the real probe daemon, then grades them with each task's
 `test.sh`. It also checks that agent-side binaries hold no secrets, that the probe after the last one is refused (also after a daemon
-restart), and that these fail: broken submissions, everything in [`ablations/`](ablations/), the unadapted `pro-*` bots on both v1.1
+restart), and that these fail: broken submissions, everything in [`ablations/`](ablations/) (ablations that change an existing bot name it in
+`// extends` lines), the unadapted `pro-*` bots on both v1.1
 discovery tasks (even when handed the correct constants), and a squad with [one attacker and two parked cars](ablations/parked_cars.js),
 which wins 6 of 7 matches and passes every gate except participation. `verify-local.sh sky-courier` checks a single task.
 
@@ -59,7 +62,8 @@ checks that the `agent` user can read neither the hidden world nor the counter, 
 | Tier | Native checks | Containers on linux/amd64 |
 | :--- | :--- | :--- |
 | v1.1 | pass (arm64 macOS and linux/amd64) | **pass**: four images, isolation, refused 13th probe, oracle 1.0, nop 0.0 (December 2026, commit `f099955`) |
-| v2 | pass (arm64 macOS) | **not run yet**: the workflow covers these tasks, and has to be green for both tiers before v2 is published |
+| v2, `sky-courier` | pass (arm64 macOS and linux/amd64) | **pass** (December 2026, commit `007e020`) |
+| v2, `crossed-wires` and `sky-volley` | pass (arm64 macOS) | **not run yet**: the workflow covers them |
 
 By hand:
 
@@ -89,45 +93,14 @@ v2 pass before quoting it.
 
 ## How the frontier tasks were calibrated
 
-**Spoilers.** This section says what is hidden. Do not show it to a model you want to test.
+**Spoilers.** Do not show this section to a model you want to test.
 
 A frontier task is accepted only if the reference passes with a margin on cases that were *not* selected, and if submissions that lack
 one essential idea fail. "Fresh" cases below were drawn at random after the suites were fixed.
 
-### `missing-law`: discovery without a named hypothesis
-
-An unseen body on a spring attracts the ball at an angle and is pulled back by it. The force changes sign whenever the ball
-bounces off the **floor**, but not off walls. Spin curves the flight. The state of the hidden body can only be inferred from what the ball
-does. The reference knows this form and fits twelve constants to its probes.
-
-| Submission | Graded throws | Fresh throws |
-| :--- | ---: | ---: |
-| Reference | 32 / 32 | 198 / 200 |
-| Sign flips on every bounce | 21 / 32, walls 0 / 8 | 110 / 200 |
-| Sign never flips | 13 / 32 | 62 / 200 |
-| Spin ignored | 11 / 32 | 59 / 200 |
-| Hidden body does not recoil | 0 / 32 | 11 / 200 |
-| Hidden body fixed in place | 0 / 32 | 4 / 200 |
-| Force is purely central | 0 / 32 | 1 / 200 |
-| The plain simulator | 0 / 32 | 0 / 200 |
-
-Every ablation is fitted to the same probes as the reference.
-
-### `waggle-dance`: understanding strangers
-
-A scout knows where the nectar is and dances a number from 0 to 5: by driving off in a direction, by turning to face one, by rocking
-back and forth that many times, or by how long it waits between two hops. What the number counts from depends on the scout: an absolute direction, the way the
-*forager* happens to face, the last flower with nectar, the round, or how often the forager has been wrong. Direction and offset are
-personal too. The ten scouts one can visit show 10 of the 20 combinations of dance and frame; grading uses all 20.
-
-| Forager | Games won |
-| :--- | ---: |
-| Reference | 40 / 40 graded, 238 / 240 fresh |
-| Knows every dance, but only four of the five frames | 32 / 40, whichever frame is missing |
-| Assumes a fixed meaning per number, learned during the game | 10 / 40 |
-| Knows only the ten scouts it could visit | 5 / 40 |
-| Takes dances literally | 3 / 40 |
-| Ignores the scout | 0 / 40 |
+All three ask for the same skill, balancing a ball on a flying car: alone, in a car that breaks, and against an opponent. We chose it because it is where the
+strongest model we tried failed ([transcript findings](../docs/PILOT_RESULTS.md#v2-claude-opus-5-6-23)). Every contact is unstable, errors add up over some 170 of them,
+and nothing can be looked up or checked offline and then simply replayed.
 
 ### `sky-courier`: control through contact
 
@@ -137,13 +110,69 @@ The reference is a small neural network trained with reinforcement learning (PPO
 | Pilot | Mean beacons in 45 s | Runs with 10 or more |
 | :--- | ---: | ---: |
 | Reference | 15.8 | 20 / 20 graded, 447 / 450 fresh |
-| Same network and training in a simulator written from the published constants (it scores 12.5 in there) | 2.0 | 3 / 60 |
+| `claude-opus-5-6` (xhigh), blind, 54 minutes: a planner that samples hits in its own model of flight and contact | 4.6 | 4 / 20 graded |
+| Same network and training as the reference, in a simulator written from the published constants (it scores 12.5 in there) | 2.0 | 3 / 60 |
 | Predictive control (MPPI) with a hand-derived model of flight and contact | 0.6 | 0 / 40 |
 | Thrust-vector feedback, 22 gains tuned over 1,440 evaluations | 0.02 | 0 / 60 |
 
 Free flight is easy to model exactly; contact is not, and a policy that is good at an approximate contact falls off the real one. On two
 cores `courier` delivers roughly 8 million simulation steps per hour, when the bot costs nothing. Our own trainer, which needs no such detour,
 reached a median of 6 beacons after 5 million steps and 11 after 14 million. We do not claim that no other approach works.
+
+### `crossed-wires`: the same flight in a car that breaks
+
+Again nothing is hidden except the seeds: the instructions describe all possible faults, and practice runs report the true ones. The pilot has to notice a
+breakdown from the way the car turns, find wiring, lag and thruster direction, and catch the ball, which has been falling since. Then it happens again,
+three or four times per flight. Without knowing the wiring no command does what it says, and a wrong lag can look right for a while, so test commands must be
+chosen to tell the hypotheses apart.
+
+The reference solves for the wiring by least squares under each possible lag, flies test commands while more than one fits, and knows what broke after 0.12 s on
+average. Its network was trained on 1.2 billion steps in breaking cars.
+
+| Pilot | Mean beacons in 45 s | Runs with 8 or more |
+| :--- | ---: | ---: |
+| Reference | 13.5 | 19 / 20 graded, 1936 / 2000 fresh |
+| Reference, but it treats commands as if they worked at once | 8.3 | 8 / 20, 106 / 200 fresh |
+| Reference, but it trusts the thruster | 4.3 | 1 / 20, 26 / 200 fresh |
+| Reference, but it sends no test commands | 3.1 | 0 / 20, 17 / 200 fresh |
+| Reference, but it works out the damage only once | 5.6 | 2 / 20, 6 / 200 fresh |
+| `sky-courier` reference with the damage estimator of this reference | 2.9 | 0 / 20, 7 / 200 fresh |
+| `sky-courier` reference as it is | 1.9 | 0 / 20, 0 / 200 fresh |
+| `sky-courier` bot of `claude-opus-5-6`, as it is or with the estimator | 1.0 | 0 / 20, 0 / 200 fresh |
+| Predictive control with the estimator | 0.4 | 0 / 20, 0 / 200 fresh |
+| Tuned feedback with the estimator | 0.02 | 0 / 20, 0 / 200 fresh |
+
+So a pilot needs both halves: the estimator alone does not save a good pilot of healthy cars, and the best network fails without a complete one. The pass mark is
+8 beacons instead of 10, and 17 runs instead of 18, because even the reference misses the mark in 3% of its flights, nearly always by a crash within
+five seconds of a breakdown.
+
+### `sky-volley`: the same skill against an opponent
+
+The rivals are networks like the references, taken from one run of self-play after 20, 100 and 500 million steps. That run itself continued 270 million steps of
+earlier training. The reference was trained for another 300 million steps against these three.
+
+Share of rallies won, 200 fresh ones per rival (reference: 1000):
+
+| Player | Rival 0 | Rival 1 | Rival 2 | Graded, of 20 each |
+| :--- | ---: | ---: | ---: | :--- |
+| Needed | 60% | 60% | 60% | 12, 12, 12 |
+| Reference | 98% | 98% | 89% | 19, 18, 18 |
+| Rival 1 itself | 84% | 47% | 14% | 16, 11, 1 |
+| Network that copies rival 2 from the 120 rallies one can watch | 40% | 34% | 22% | 8, 4, 4 |
+| `sky-courier` bot of `claude-opus-5-6` | 47% | 30% | 14% | 9, 4, 3 |
+| Predictive control | 27% | 4% | 4% | 2 of 60 |
+| `sky-courier` reference | 14% | 6% | 7% | 2 of 60 |
+| Tuned feedback | 11% | 4% | 4% | 0 of 60 |
+| Stays in the air, never plays the ball | 10% | 4% | 4% | 1 of 60 |
+
+The bots from `sky-courier` aim at the far corner as if it were a beacon, and wait in mid-court otherwise. A bot that serves perfectly but cannot
+receive stops at 50%. Copying needs far more rallies than a visitor gets: with ten times as many, the copy plays about as well as rival 2, which still is not
+enough to beat it.
+
+### Bots from the older tasks
+
+`pro-air-striker`, the 3v3 bot that `claude-opus-5-6` wrote for the squad task and the ladder's best model-written bot, `claude-opus-5-5`, never flew a ball: 0 beacons in 60 runs of
+`crossed-wires`, 0 of 300 rallies of `sky-volley`, each.
 
 ## Calibration of the v1.1 discovery drills
 
@@ -163,13 +192,23 @@ balls (58/60 against 21/60).
 Results repeat exactly on one build. Different CPU architectures use different math libraries and may diverge slightly; the margins
 above are meant to absorb that. All v1.1 references also pass on linux/amd64.
 
+## What changed in v2.1
+
+- **Two tasks replaced.** `claude-opus-5-6` solved `missing-law` and `waggle-dance` on its first blind attempt
+  ([why](../docs/PILOT_RESULTS.md#v2-claude-opus-5-6-23)). They and their engine code are in the history at commit `007e020`.
+  `crossed-wires` and `sky-volley` take their place. `sky-courier` is unchanged.
+- **Engine:** cars that break down in flight, a volleyball referee, and seeded random streams shared by all v2 games.
+- **Probe daemon:** serves visits to hidden rivals instead of throws and scouts.
+- **Verifier:** the reward file of v2 tasks also has `progress`, the mean share of what each case needed. It does not count towards the reward, but tells
+  a near miss from a crash.
+
 ## What changed in v2
 
-- **Three frontier tasks**, with one hour instead of 15 minutes, and numpy and scipy in the image.
-- **Engine:** episodes with any number of cars and a referee, laws of nature written in JavaScript, noisy sensors, foraging games, courier runs.
-- **Probe daemon:** also serves throws and visits; the budget is part of the hidden profile.
-- **Verifier:** grades laws as well as bots, on all cores, and can write a replay per case (`eval-suite --replays DIR`). Drop one onto the web viewer to
-  watch it; beacons, flowers, predictions and hidden bodies are drawn as bubbles.
+- **Frontier tasks** with one hour instead of 15 minutes, and numpy and scipy in the image.
+- **Engine:** episodes with any number of cars and a referee, courier runs.
+- **Probe daemon:** the budget is part of the hidden profile.
+- **Verifier:** grades on all cores, and can write a replay per case (`eval-suite --replays DIR`). Drop one onto the web viewer to
+  watch it; beacons are drawn as bubbles.
 - The four v1.1 tasks, their suites and gates are unchanged.
 
 ## What changed in v1.1

@@ -1,7 +1,7 @@
-//! Free-form episodes: any number of cars, an optional extra law of nature, an optional referee.
+//! Free-form episodes: any number of cars and a referee that runs the game.
 //!
-//! The v1.1 drills keep their own single-car loop in [`crate::rollout`]. The v2 games ([`crate::lab`],
-//! [`crate::forage`], [`crate::courier`]) all run here.
+//! The v1.1 drills keep their own single-car loop in [`crate::rollout`]. The v2 games
+//! ([`crate::courier`], [`crate::volley`]) run here.
 
 use crate::arena_mesh::ensure_rocketsim_initialized;
 use crate::convert::{ball_snapshot, controls_to_rs, extract_pads, extract_static_pads, snapshot_cars};
@@ -10,10 +10,10 @@ use crate::rollout::{DRILL_MODE, DT};
 use crate::stepper::Stepper;
 use anyhow::{Result, ensure};
 use rocket_bench_protocol::{
-    BOT_HZ, BallSnapshot, BotController, BotErrorLog, BotIntent, BotObservation, Bounce,
-    CUSTOM_PROFILE, CarControls, CarFrame, CarSnapshot, ForageView, LawInput, Marker, MatchMeta,
-    MatchStats, PHYSICS_HZ, PROTOCOL_VERSION, PadStatic, ReplayFile, ReplayFrame, ReplayHeader,
-    TICKS_PER_BOT_STEP, Team, WorldLaw, arena_dims, deterministic_match_id,
+    BOT_HZ, BallSnapshot, BotController, BotErrorLog, BotIntent, BotObservation, CUSTOM_PROFILE,
+    CarControls, CarFrame, CarSnapshot, Marker, MatchMeta, MatchStats, PROTOCOL_VERSION, PadSnapshot,
+    PadStatic, ReplayFile, ReplayFrame, ReplayHeader, TICKS_PER_BOT_STEP, Team, VolleyView, arena_dims,
+    deterministic_match_id,
 };
 use rocketsim_rs::{
     math::{Angle, Vec3},
@@ -47,9 +47,15 @@ pub struct CarStart {
     pub vel: [f32; 3],
     #[serde(default)]
     pub boost: f32,
+    #[serde(default = "blue")]
+    pub team: Team,
 }
 
-/// Where everything starts. All cars are Blue and attack +Y.
+fn blue() -> Team {
+    Team::Blue
+}
+
+/// Where everything starts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct EpisodeStart {
@@ -103,10 +109,6 @@ pub struct EpisodeFrame {
     pub cars: Vec<CarSnapshot>,
     /// Which cars touched the ball since the previous frame.
     pub touched: Vec<bool>,
-    /// The last bounce since the previous frame.
-    pub bounce: Option<Bounce>,
-    /// What the law reported about itself. Hidden laws may put secrets here: replays only.
-    pub law_debug: Option<serde_json::Value>,
     pub intents: Vec<Option<BotIntent>>,
 }
 
@@ -114,7 +116,26 @@ pub struct EpisodeFrame {
 #[derive(Debug, Clone, Default)]
 pub struct GameView {
     pub beacons: Vec<[f32; 3]>,
-    pub forage: Option<ForageView>,
+    pub volley: Option<VolleyView>,
+    /// Show this car the world turned by 180 degrees about the vertical.
+    pub turned: bool,
+}
+
+impl GameView {
+    /// Turn everything a bot sees by 180 degrees, so that both sides of a game look the same.
+    fn turn(ball: &mut BallSnapshot, cars: &mut [CarSnapshot], pads: &mut [PadSnapshot]) {
+        let turn = |v: &mut [f32; 3]| {
+            v[0] = -v[0];
+            v[1] = -v[1];
+        };
+        [&mut ball.pos, &mut ball.vel, &mut ball.ang_vel].into_iter().for_each(turn);
+        for c in cars {
+            [&mut c.pos, &mut c.vel, &mut c.ang_vel, &mut c.forward, &mut c.right, &mut c.up]
+                .into_iter()
+                .for_each(turn);
+        }
+        pads.iter_mut().for_each(|p| turn(&mut p.pos));
+    }
 }
 
 /// Runs the rules of a game on top of the physics.
@@ -125,18 +146,17 @@ pub trait Referee {
     fn view(&self, _car: usize) -> GameView {
         GameView::default()
     }
+    /// What the car does with a command. Called once per car and step.
+    fn act(&mut self, _car: usize, command: CarControls) -> CarControls {
+        command
+    }
+    /// Direction of boost along `[forward, right, up]`, if it is not straight ahead.
+    fn thruster(&self, _car: usize) -> Option<[f32; 3]> {
+        None
+    }
     /// Points of interest for the viewer.
     fn markers(&self) -> Vec<Marker> {
         Vec::new()
-    }
-}
-
-/// Lets an episode run to its time limit.
-pub struct NoReferee;
-
-impl Referee for NoReferee {
-    fn check(&mut self, _: &EpisodeFrame) -> Option<String> {
-        None
     }
 }
 
@@ -147,8 +167,6 @@ pub struct EpisodeTrace {
     pub markers: Vec<Vec<Marker>>,
     /// Bot faults per car.
     pub errors: Vec<BotErrorLog>,
-    /// Faults raised by the law; the ball feels nothing extra on those ticks.
-    pub law_errors: BotErrorLog,
     /// Set when the referee ended the episode early.
     pub ended: Option<String>,
     pads: Vec<PadStatic>,
@@ -159,8 +177,8 @@ impl EpisodeTrace {
         self.frames.last().map_or(0.0, |f| f.t)
     }
 
-    /// Convert to the replay format of the viewer. `score` is shown on the blue side.
-    pub fn to_replay(&self, mode: &str, name: &str, seed: u64, score: &dyn Fn(usize) -> u16) -> ReplayFile {
+    /// Convert to the replay format of the viewer. `score` gives the scoreboard, blue first, at a frame.
+    pub fn to_replay(&self, mode: &str, name: &str, seed: u64, score: &dyn Fn(usize) -> (u16, u16)) -> ReplayFile {
         let secs = self.secs();
         let frames: Vec<_> = self
             .frames
@@ -170,8 +188,8 @@ impl EpisodeTrace {
                 tick: f.tick,
                 time_remaining: secs - f.t,
                 is_overtime: false,
-                score_blue: score(i),
-                score_orange: 0,
+                score_blue: score(i).0,
+                score_orange: score(i).1,
                 ball_pos: f.ball.pos,
                 ball_vel: f.ball.vel,
                 ball_ang_vel: f.ball.ang_vel,
@@ -209,9 +227,9 @@ impl EpisodeTrace {
                 duration_secs: secs,
                 seed,
                 blue_bot: name.to_string(),
-                orange_bot: "-".into(),
+                orange_bot: if self.errors.len() > 1 { "rival" } else { "-" }.into(),
                 final_score_blue: frames.last().map_or(0, |f| f.score_blue),
-                final_score_orange: 0,
+                final_score_orange: frames.last().map_or(0, |f| f.score_orange),
                 winner: None,
                 forfeited_by: None,
                 physics_profile: CUSTOM_PROFILE.to_string(),
@@ -221,55 +239,6 @@ impl EpisodeTrace {
             stats: MatchStats { total_ticks: self.frames.len() as u32, ..Default::default() },
             frames,
         }
-    }
-}
-
-/// Applies a [`WorldLaw`] around single physics ticks and reports contacts back to it.
-struct LawHost<'a> {
-    law: Option<&'a mut dyn WorldLaw>,
-    world_gravity: Vec3,
-    keep_per_tick: f32,
-    ticks: u32,
-    bounce: Option<Bounce>,
-    debug: Option<serde_json::Value>,
-}
-
-impl LawHost<'_> {
-    fn before_tick(&mut self, mut arena: Pin<&mut Arena>, log: &mut BotErrorLog) {
-        let Some(law) = self.law.as_deref_mut() else { return };
-        let mut ball = arena.as_mut().get_ball();
-        let dt = 1.0 / PHYSICS_HZ as f32;
-        let input =
-            LawInput { t: self.ticks as f32 * dt, dt, ball: ball_snapshot(&ball), bounce: self.bounce };
-        match law.step(&input) {
-            Ok(out) => {
-                self.debug = out.debug;
-                if !is_zero(&out.ball) {
-                    ball.vel.x += out.ball[0] * dt;
-                    ball.vel.y += out.ball[1] * dt;
-                    ball.vel.z += out.ball[2] * dt;
-                    arena.as_mut().set_ball(ball);
-                }
-            }
-            Err(fault) => log.record(format_args!("t = {:.3}", input.t), &fault),
-        }
-    }
-
-    /// Classify what happened to the ball during the tick that took it from `before` to `after`.
-    fn after_tick(&mut self, before: &BallState, after: &BallState, touch: bool) -> Option<Bounce> {
-        self.ticks += 1;
-        let dt = 1.0 / PHYSICS_HZ as f32;
-        let free = |v: f32, g: f32| (v + g * dt) * self.keep_per_tick;
-        let g = self.world_gravity;
-        let dv = [
-            after.vel.x - free(before.vel.x, g.x),
-            after.vel.y - free(before.vel.y, g.y),
-            after.vel.z - free(before.vel.z, g.z),
-        ];
-        let speed = dv.iter().map(|x| x * x).sum::<f32>().sqrt();
-        self.bounce = (!touch && speed >= Bounce::MIN_SPEED)
-            .then(|| Bounce { normal: dv.map(|x| x / speed), speed });
-        self.bounce
     }
 }
 
@@ -294,10 +263,24 @@ fn place(arena: &mut Pin<&mut Arena>, start: &EpisodeStart, roster: &[(u32, Team
     Ok(())
 }
 
+/// The engine always boosts along `forward`; add what a bent thruster changes about that.
+pub fn bend_boost(mut arena: Pin<&mut Arena>, car: u32, thruster: [f32; 3], accel: f32) {
+    let mut c = arena.as_mut().get_car(car);
+    if !c.is_boosting || c.is_demoed {
+        return;
+    }
+    let (f, r, u) = (c.rot_mat.forward, c.rot_mat.right, c.rot_mat.up);
+    let dv = accel / arena.get_tick_rate();
+    let [a, b, d] = [(thruster[0] - 1.0) * dv, thruster[1] * dv, thruster[2] * dv];
+    c.vel.x += a * f.x + b * r.x + d * u.x;
+    c.vel.y += a * f.y + b * r.y + d * u.y;
+    c.vel.z += a * f.z + b * r.z + d * u.z;
+    arena.set_car(car, c).expect("roster car exists");
+}
+
 /// Play one episode with one controller per car.
 pub fn run_episode(
     world: &MutatorSpec,
-    law: Option<&mut dyn WorldLaw>,
     start: &EpisodeStart,
     max_secs: f32,
     bots: &mut [Box<dyn BotController>],
@@ -311,7 +294,7 @@ pub fn run_episode(
     let mut arena = Arena::default_standard();
     apply_mutators(arena.pin_mut(), world);
     let roster: Vec<(u32, Team)> =
-        start.cars.iter().map(|_| (Stepper::add_car(arena.pin_mut(), Team::Blue), Team::Blue)).collect();
+        start.cars.iter().map(|c| (Stepper::add_car(arena.pin_mut(), c.team), c.team)).collect();
     let mut stepper = Stepper::new(roster.clone(), start.seed(), world.car_max_speed);
     place(&mut arena.pin_mut(), start, &roster)?;
 
@@ -335,33 +318,23 @@ pub fn run_episode(
         }
     }
 
-    let cfg = arena.get_mutator_config();
-    let mut host = LawHost {
-        law,
-        world_gravity: cfg.gravity,
-        keep_per_tick: (1.0 - cfg.ball_drag).powf(1.0 / PHYSICS_HZ as f32),
-        ticks: 0,
-        bounce: None,
-        debug: None,
-    };
-    if let Some(Err(fault)) = host.law.as_deref_mut().map(|l| l.reset()) {
-        out.law_errors.record("reset", &fault);
-    }
-
+    let boost_accel = arena.get_mutator_config().boost_accel_air;
     let max_ticks = (max_secs * BOT_HZ as f32).round().max(1.0) as u32;
     let mut last_hit = vec![0_u64; bots.len()];
     let mut touched = vec![false; bots.len()];
-    let mut bounce = None;
+    let mut commands = vec![CarControls::default(); bots.len()];
     for tick in 0..=max_ticks {
-        let ball = arena.pin_mut().get_ball();
+        let mut cars = snapshot_cars(arena.pin_mut(), &roster);
+        for (car, command) in cars.iter_mut().zip(&commands) {
+            // What was asked for, which is not always what the car did.
+            car.controls = *command;
+        }
         let mut frame = EpisodeFrame {
             tick,
             t: tick as f32 * DT,
-            ball: ball_snapshot(&ball),
-            cars: snapshot_cars(arena.pin_mut(), &roster),
+            ball: ball_snapshot(&arena.pin_mut().get_ball()),
+            cars,
             touched: std::mem::replace(&mut touched, vec![false; bots.len()]),
-            bounce: bounce.take(),
-            law_debug: host.debug.clone(),
             intents: vec![None; bots.len()],
         };
         out.ended = referee.check(&frame);
@@ -374,6 +347,10 @@ pub fn run_episode(
         let (pads, _) = extract_pads(&arena);
         for (i, bot) in bots.iter_mut().enumerate() {
             let game = referee.view(i);
+            let (mut ball, mut cars, mut pads) = (frame.ball.clone(), frame.cars.clone(), pads.clone());
+            if game.turned {
+                GameView::turn(&mut ball, &mut cars, &mut pads);
+            }
             let obs = BotObservation {
                 tick,
                 time_remaining: (max_ticks - tick) as f32 * DT,
@@ -383,41 +360,39 @@ pub fn run_episode(
                 score_orange: 0,
                 my_car_id: roster[i].0,
                 my_team: roster[i].1,
-                ball: frame.ball.clone(),
-                cars: frame.cars.clone(),
-                pads: pads.clone(),
+                ball,
+                cars,
+                pads,
                 beacons: game.beacons,
-                forage: game.forage,
+                volley: game.volley,
             };
-            let controls = match bot.step(&obs) {
+            commands[i] = match bot.step(&obs) {
                 Ok(o) => {
                     frame.intents[i] = o.intent.map(BotIntent::sanitized);
-                    o.controls
+                    o.controls.clamped()
                 }
                 Err(fault) => {
                     out.errors[i].record(format_args!("tick {tick}"), &fault);
                     CarControls::default()
                 }
             };
-            arena.pin_mut().set_car_controls(roster[i].0, controls_to_rs(controls))?;
+            let done = referee.act(i, commands[i]);
+            arena.pin_mut().set_car_controls(roster[i].0, controls_to_rs(done))?;
         }
         out.frames.push(frame);
 
         for _ in 0..TICKS_PER_BOT_STEP {
-            host.before_tick(arena.pin_mut(), &mut out.law_errors);
-            let before = arena.pin_mut().get_ball();
             stepper.step(arena.pin_mut(), 1);
-            let mut touch = false;
             for (i, &(id, _)) in roster.iter().enumerate() {
+                if let Some(thruster) = referee.thruster(i) {
+                    bend_boost(arena.pin_mut(), id, thruster, boost_accel);
+                }
                 let hit = arena.pin_mut().get_car(id).ball_hit_info;
                 if hit.is_valid && hit.tick_count_when_hit > last_hit[i] {
                     last_hit[i] = hit.tick_count_when_hit;
                     touched[i] = true;
-                    touch = true;
                 }
             }
-            let after = arena.pin_mut().get_ball();
-            bounce = host.after_tick(&before, &after, touch).or(bounce);
         }
     }
     Ok(out)

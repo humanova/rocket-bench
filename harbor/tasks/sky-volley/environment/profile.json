@@ -1,0 +1,10 @@
+{
+  "world_id": "sky-volley",
+  "max_probes": 12,
+  "experiment": {
+    "court": {
+      "rival_files": ["rival_0.js", "rival_1.js", "rival_2.js"],
+      "rallies": 10
+    }
+  }
+}

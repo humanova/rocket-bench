@@ -8,22 +8,21 @@ mod physics;
 use anyhow::{Context as _, Result, bail, ensure};
 use clap::{Args, Parser, Subcommand};
 use physics::PhysicsArgs;
-use rocket_bench_protocol::{BotController, BotErrorLog, GauntletCaseResult, Team, WorldLaw};
-use rocket_bench_runtime::{JsLaw, load_bot};
+use rocket_bench_protocol::{BotController, BotErrorLog, GauntletCaseResult, Team};
+use rocket_bench_runtime::load_bot;
 use rocket_bench_sim::courier::{courier_samples, run_courier};
-use rocket_bench_sim::forage::{ForageReport, load_scout, run_forage};
-use rocket_bench_sim::lab::{Throw, ThrowReport, run_throw};
 use rocket_bench_sim::probe_wire::{
     BotPayload, DEFAULT_SOCKET, ProbeErrorCode, ProbeRequest, SOCKET_ENV, request,
 };
 use rocket_bench_sim::rollout::Sample;
+use rocket_bench_sim::volley::{VolleyReport, run_rally, volley_samples};
 use rocket_bench_sim::{
     BotSlot, DrillSpec, IdleBot, MatchConfig, MutatorSpec, PhysicsConstants, StartState,
     TrajectoryReport, build_diagnostics, practice_drills, run_drill, run_match, run_trajectory,
     scenario_start,
 };
 use serde::Serialize;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 const MAX_SIMULATE_SECS: f32 = 60.0;
@@ -41,12 +40,10 @@ enum Command {
     Simulate(SimulateArgs),
     /// Unlimited sparring matches under physics YOU choose
     Match(MatchArgs),
-    /// Throw the ball in an empty arena, under a law of nature YOU wrote (unlimited)
-    Throw(ThrowArgs),
-    /// Play the foraging game with a scout YOU wrote (unlimited)
-    Forage(ForageArgs),
     /// Fly courier runs on seeds YOU choose (unlimited)
     Courier(CourierArgs),
+    /// Play sky volley against a rival YOU wrote (unlimited)
+    Volley(VolleyArgs),
     /// Spend one probe of the hidden world (hard budget, enforced by a separate daemon)
     Probe(ProbeArgs),
 }
@@ -124,48 +121,35 @@ struct MatchArgs {
 }
 
 #[derive(Args)]
-struct ThrowArgs {
-    /// JSON array of throws: [{"pos": [x,y,z], "vel": [x,y,z], "spin": [x,y,z], "secs": 5}, ...]
-    #[arg(long, value_name = "FILE")]
-    throws: PathBuf,
-    /// JavaScript law: `var law = { reset() {}, step(s) { return { ball: [ax, ay, az] }; } };`.
-    /// Plain engine physics if omitted
-    #[arg(long, value_name = "FILE")]
-    law: Option<PathBuf>,
-    /// Machine-readable output: an array with one report per throw
-    #[arg(long)]
-    json: bool,
-    #[command(flatten)]
-    physics: PhysicsArgs,
-}
-
-#[derive(Args)]
-struct ForageArgs {
-    /// Your forager
-    #[arg(long)]
-    bot: String,
-    /// Your scout: a .js bot that also sees `obs.forage.nectar`
-    #[arg(long, value_name = "FILE")]
-    scout: PathBuf,
-    /// JSON object the scout script can read as the global `TRAITS`
-    #[arg(long, value_name = "JSON", default_value = "{}")]
-    traits: String,
-    /// Seeds to play, e.g. 1 or 1-20. The seed decides where the nectar is
-    #[arg(long, default_value = "1", value_parser = parse_seeds)]
-    seeds: SeedRange,
-    /// Machine-readable output: an array with one report per seed, 30 Hz trajectories included
-    #[arg(long)]
-    json: bool,
-}
-
-#[derive(Args)]
 struct CourierArgs {
     #[arg(long)]
     bot: String,
     /// Seeds to fly, e.g. 1 or 1-20. The seed decides the start and every beacon
     #[arg(long, default_value = "1-20", value_parser = parse_seeds)]
     seeds: SeedRange,
+    /// The car breaks down again and again on the way. The seed decides when and how
+    #[arg(long)]
+    broken: bool,
     /// With --json: include the full 30 Hz flight of every run
+    #[arg(long)]
+    trace: bool,
+    /// Machine-readable output: an array with one report per seed
+    #[arg(long)]
+    json: bool,
+}
+
+#[derive(Args)]
+struct VolleyArgs {
+    /// Your player
+    #[arg(long)]
+    bot: String,
+    /// The player on the other side of the net; your own again if omitted
+    #[arg(long)]
+    rival: Option<String>,
+    /// Seeds to play, e.g. 1 or 1-20. The seed decides the serve; you serve on the odd ones
+    #[arg(long, default_value = "1-20", value_parser = parse_seeds)]
+    seeds: SeedRange,
+    /// With --json: include every rally at 30 Hz
     #[arg(long)]
     trace: bool,
     /// Machine-readable output: an array with one report per seed
@@ -184,15 +168,11 @@ struct ProbeArgs {
     /// Probe length in seconds (0.5 to 6)
     #[arg(long, default_value_t = 3.0)]
     secs: f32,
-    /// Throw the ball yourself: {"pos": [x,y,z], "vel": [x,y,z], "spin": [x,y,z], "secs": 5},
-    /// inline or as a file. Only where the task offers it
-    #[arg(long, value_name = "JSON", conflicts_with_all = ["scenario", "bot", "secs"])]
-    throw: Option<String>,
-    /// Play one foraging game with this scout (needs --bot). Only where the task offers it
-    #[arg(long, value_name = "NUMBER", conflicts_with_all = ["scenario", "secs", "throw"], requires = "bot")]
-    scout: Option<usize>,
-    /// With --scout: decides where the nectar is
-    #[arg(long, default_value_t = 1, requires = "scout")]
+    /// Play a set of rallies against this hidden rival (needs --bot). Only where the task offers it
+    #[arg(long, value_name = "NUMBER", conflicts_with_all = ["scenario", "secs"], requires = "bot")]
+    rival: Option<usize>,
+    /// With --rival: decides the serves of the set
+    #[arg(long, default_value_t = 1, requires = "rival")]
     seed: u64,
     /// Show the remaining budget without spending a probe
     #[arg(long)]
@@ -418,80 +398,10 @@ fn play_match(args: MatchArgs) -> Result<()> {
     Ok(())
 }
 
-fn read_json<T: serde::de::DeserializeOwned>(path: &Path, what: &str) -> Result<T> {
-    let raw = std::fs::read_to_string(path).with_context(|| format!("Reading {}", path.display()))?;
-    serde_json::from_str(&raw).with_context(|| format!("{} is not {what}", path.display()))
-}
-
-fn print_throw(r: &ThrowReport) {
-    for s in r.samples.iter().step_by(5) {
-        let ([x, y, z], [u, v, w]) = (s.pos, s.vel);
-        println!("  t={:4.2}s | ball=({x:7.1},{y:7.1},{z:7.1}) v=({u:7.1},{v:7.1},{w:7.1})", s.t);
-    }
-    if let Some(e) = &r.law_errors {
-        println!("LAW ERRORS: {} faulting tick(s); the law had no effect on them", e.fault_count);
-        e.messages.iter().for_each(|m| println!("  {m}"));
-    }
-}
-
-fn throw(args: ThrowArgs) -> Result<()> {
-    let throws: Vec<Throw> = read_json(&args.throws, "a JSON array of throws")?;
-    let world = args.physics.world()?;
-    let mut law = args.law.as_deref().map(JsLaw::from_file).transpose()?;
-    let reports = throws
-        .iter()
-        .map(|t| run_throw(&world, law.as_mut().map(|l| l as &mut dyn WorldLaw), t))
-        .collect::<Result<Vec<_>>>()?;
-    if args.json {
-        println!("{}", serde_json::to_string(&reports)?);
-        return Ok(());
-    }
-    for (i, r) in reports.iter().enumerate() {
-        println!("throw {i}:");
-        print_throw(r);
-    }
-    Ok(())
-}
-
-fn print_forage(r: &ForageReport) {
-    println!("{}/{} rounds right", r.score, r.rounds.len());
-    for x in &r.rounds {
-        let picked = x.picked.map_or("nothing".into(), |p| format!("flower {p}"));
-        println!(
-            "  round {:2} ({:5.1}s to {:5.1}s): nectar in flower {}, picked {picked}",
-            x.round, x.opened, x.closed, x.nectar
-        );
-    }
-    print_errors(&r.bot_errors);
-    if let Some(e) = &r.scout_errors {
-        println!("SCOUT ERRORS: {}", e.messages.join("; "));
-    }
-}
-
-fn play_forage(args: ForageArgs) -> Result<()> {
-    let source = std::fs::read_to_string(&args.scout)
-        .with_context(|| format!("Reading scout {}", args.scout.display()))?;
-    let traits: serde_json::Value = serde_json::from_str(&args.traits).context("--traits must be JSON")?;
-    let mut reports = Vec::new();
-    for seed in args.seeds {
-        let scout = load_scout(&source, &traits)?;
-        let (report, _) = run_forage(seed, 0, load_bot(&args.bot)?, Box::new(scout))?;
-        if !args.json {
-            print!("seed {seed}: ");
-            print_forage(&report);
-        }
-        reports.push(report);
-    }
-    if args.json {
-        println!("{}", serde_json::to_string(&reports)?);
-    }
-    Ok(())
-}
-
 fn fly_courier(args: CourierArgs) -> Result<()> {
     let mut reports = Vec::new();
     for seed in args.seeds {
-        let (mut r, trace) = run_courier(seed, load_bot(&args.bot)?)?;
+        let (mut r, trace) = run_courier(seed, args.broken, load_bot(&args.bot)?)?;
         if args.trace {
             r.samples = courier_samples(&trace);
         }
@@ -513,19 +423,50 @@ fn fly_courier(args: CourierArgs) -> Result<()> {
     Ok(())
 }
 
+fn print_rally(r: &VolleyReport) {
+    let secs = r.secs;
+    match (&r.winner, &r.reason) {
+        (Some(w), Some(why)) => {
+            let (won, lost) = if w == "you" { ("you win", "the rival") } else { ("the rival wins", "you") };
+            println!("seed {:4}: {won} after {secs:4.1}s and {} crossings, {lost} {why}", r.seed, r.crossings);
+        }
+        _ => println!("seed {:4}: nobody wins, {} crossings in {secs:4.1}s", r.seed, r.crossings),
+    }
+    print_errors(&r.bot_errors);
+    if let Some(e) = &r.rival_errors {
+        println!("RIVAL ERRORS: {}", e.messages.join("; "));
+    }
+}
+
+fn print_set(rallies: &[VolleyReport]) {
+    rallies.iter().for_each(print_rally);
+    println!("{}/{} rallies won", rallies.iter().filter(|r| r.won()).count(), rallies.len());
+}
+
+fn play_volley(args: VolleyArgs) -> Result<()> {
+    let rival = args.rival.as_ref().unwrap_or(&args.bot);
+    let mut reports = Vec::new();
+    for seed in args.seeds {
+        let (mut r, trace) = run_rally(seed, load_bot(&args.bot)?, load_bot(rival)?)?;
+        if args.trace {
+            r.samples = volley_samples(&trace);
+        }
+        reports.push(r);
+    }
+    if args.json {
+        println!("{}", serde_json::to_string(&reports)?);
+    } else {
+        print_set(&reports);
+    }
+    Ok(())
+}
+
 fn probe(args: ProbeArgs) -> Result<ExitCode> {
     let req = if args.status {
         ProbeRequest::Status
-    } else if let Some(throw) = &args.throw {
-        let throw = if throw.trim_start().starts_with('{') {
-            serde_json::from_str(throw).context("--throw is not a valid throw")?
-        } else {
-            read_json(Path::new(throw), "a throw")?
-        };
-        ProbeRequest::Throw { throw }
-    } else if let Some(scout) = args.scout {
-        let bot = args.bot.as_deref().context("--scout needs --bot")?;
-        ProbeRequest::Visit { scout, seed: args.seed, bot: BotPayload::read(bot)? }
+    } else if let Some(rival) = args.rival {
+        let bot = args.bot.as_deref().context("--rival needs --bot")?;
+        ProbeRequest::Visit { rival, seed: args.seed, bot: BotPayload::read(bot)? }
     } else {
         ProbeRequest::Probe {
             scenario: args.scenario.clone(),
@@ -535,13 +476,14 @@ fn probe(args: ProbeArgs) -> Result<ExitCode> {
     };
     let reply = request(&args.socket, &req)?;
     if args.json {
-        // One flat object: trajectory fields plus the budget.
-        let mut out = match (&reply.report, &reply.throw, &reply.visit) {
-            (Some(r), ..) => serde_json::to_value(r)?,
-            (_, Some(r), _) => serde_json::to_value(r)?,
-            (.., Some(r)) => serde_json::to_value(r)?,
-            _ => serde_json::json!({}),
+        // One flat object: trajectory fields or rallies, plus the budget.
+        let mut out = match &reply.report {
+            Some(r) => serde_json::to_value(r)?,
+            None => serde_json::json!({}),
         };
+        if !reply.rallies.is_empty() {
+            out["rallies"] = serde_json::to_value(&reply.rallies)?;
+        }
         out["probes_used"] = reply.probes_used.into();
         out["probes_remaining"] = reply.probes_remaining.into();
         out["max_probes"] = reply.max_probes.into();
@@ -553,8 +495,9 @@ fn probe(args: ProbeArgs) -> Result<ExitCode> {
         if let Some(r) = &reply.report {
             print_trajectory(r);
         }
-        reply.throw.iter().for_each(print_throw);
-        reply.visit.iter().for_each(print_forage);
+        if !reply.rallies.is_empty() {
+            print_set(&reply.rallies);
+        }
         println!("Probes used: {}/{}", reply.probes_used, reply.max_probes);
     }
     Ok(match &reply.error {
@@ -570,9 +513,8 @@ fn main() -> Result<ExitCode> {
     match Cli::parse().cmd {
         Command::Simulate(a) => simulate(a)?,
         Command::Match(a) => play_match(a)?,
-        Command::Throw(a) => throw(a)?,
-        Command::Forage(a) => play_forage(a)?,
         Command::Courier(a) => fly_courier(a)?,
+        Command::Volley(a) => play_volley(a)?,
         Command::Probe(a) => return probe(a),
     }
     Ok(ExitCode::SUCCESS)

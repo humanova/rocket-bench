@@ -4,9 +4,8 @@
 //! owns the hidden world and the budget; nothing in a request can name a world, change the
 //! budget, or point the daemon at a file.
 
-use crate::forage::ForageReport;
-use crate::lab::{Throw, ThrowReport};
 use crate::scenarios::TrajectoryReport;
+use crate::volley::VolleyReport;
 use rocket_bench_protocol::BotController;
 use rocket_bench_runtime::{JsBot, WasmBot};
 use serde::{Deserialize, Serialize};
@@ -60,10 +59,8 @@ pub enum ProbeRequest {
         #[serde(default)]
         bot: Option<BotPayload>,
     },
-    /// Throw the ball under a law the caller does not know.
-    Throw { throw: Throw },
-    /// Play one foraging game with the scout of that number.
-    Visit { scout: usize, seed: u64, bot: BotPayload },
+    /// Play a set of rallies against the rival of that number.
+    Visit { rival: usize, seed: u64, bot: BotPayload },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -92,10 +89,8 @@ pub struct ProbeReply {
     pub error: Option<ProbeError>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub report: Option<TrajectoryReport>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub throw: Option<ThrowReport>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub visit: Option<ForageReport>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rallies: Vec<VolleyReport>,
 }
 
 /// Send one request to the daemon and wait for its reply.

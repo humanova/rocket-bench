@@ -18,13 +18,13 @@
 A model gets a simulator, a time limit and a task. It has to submit working code, and the code is graded
 by playing: no human or model judges the result.
 
-**Frontier tier (v2)**: one hour per task.
+**Frontier tier (v2)**: one hour per task. One skill, keeping a ball in the air on a flying car, tested three times:
 
 | Task | The model has to... | What makes it hard |
 | :--- | :--- | :--- |
-| [Missing law](harbor/tasks/missing-law/) | find out what acts on the ball that the simulator does not know about, from 16 noisy throws, and write it down as code | nobody says what kind of law it is, and part of it cannot be seen |
-| [Waggle dance](harbor/tasks/waggle-dance/) | write a bot that understands unknown partners who can only "speak" by driving | the partners it is graded with are strangers, and what they mean depends on context |
-| [Sky courier](harbor/tasks/sky-courier/) | carry a ball through a chain of beacons in mid-air for 45 seconds without anything coming down | every touch disturbs the next one, and a flight takes about 170 of them |
+| [Sky courier](harbor/tasks/sky-courier/) | carry the ball through a chain of beacons in mid-air for 45 seconds without anything coming down | every touch disturbs the next one, and a flight takes about 170 of them |
+| [Crossed wires](harbor/tasks/crossed-wires/) | do that in a car that keeps breaking: steering gets scrambled, commands arrive late, the thruster is bent | nobody tells the pilot what broke, and the ball does not wait until they have found out |
+| [Sky volley](harbor/tasks/sky-volley/) | win volleyball rallies in mid-air against three hidden rivals that learned the game by self-play | the other side of the net punishes every weak shot, and you may visit them only 12 times |
 
 <div align="center">
 
@@ -63,31 +63,42 @@ $5.50 in total. That is why v2 exists.
 | Crosswind | pass, 14/16 drills, all constants exact, 8 of 12 experiments | 662 s | $1.35 |
 | 3v3 squad | pass, 7 wins of 7 | 434 s | $0.67 |
 
-**No model has attempted v2 yet.** What we have measured is that the tasks can be solved and that shortcuts fail:
+**v2 has been hardened once.** Its first version had two other tasks next to Sky courier: finding an unknown law of nature from 16 noisy
+throws, and understanding strangers who speak by driving. The same model solved both on its first blind attempt, so we retired them.
+What survived was control through contact, and the two new tasks build on it.
 
-| Frontier task | Needed to pass | Reference | Best attempt without the key idea |
+| Blind attempt of `claude-opus-5-6` (xhigh, 3600 s) | Result | Time | Cost |
+| :--- | :--- | ---: | ---: |
+| Missing law, retired | pass, 32/32 throws | 2233 s | $3.96 |
+| Waggle dance, retired | pass, 40/40 games | 1052 s | $2.36 |
+| Sky courier | **fail**, 4/20 flights | 3248 s | $5.98 |
+| Crossed wires, Sky volley | not attempted yet | | |
+
+What we have measured for the present three is that they can be solved and that shortcuts fail:
+
+| Frontier task | Needed to pass | Reference | Best shortcut |
 | :--- | :---: | :---: | :--- |
-| Missing law | 28 / 32 throws | 32 / 32 | 21 / 32, right about everything except one trigger |
-| Waggle dance | 36 / 40 games | 40 / 40 | 32 / 40, blind to one of five kinds of context |
 | Sky courier | 18 / 20 runs | 20 / 20 | 0 / 20, tuned feedback, predictive control, or learning in a homemade simulator |
+| Crossed wires | 17 / 20 runs | 19 / 20 | 8 / 20, the reference without its model of the delay. What `claude-opus-5-6` wrote for Sky courier: 0 / 20 |
+| Sky volley | 12 / 20 rallies against each rival | 19, 18 and 18 | 16, 11 and 1, rival 1 itself. What `claude-opus-5-6` wrote for Sky courier: 9, 4 and 3 |
 
-The references are privileged: they are told the form of the law, know the kinds of habits scouts have, or were trained on far more
-simulation than the task's tools can deliver in an hour. They show that a task is solvable, not that it is solvable in an hour.
+The references are privileged: they were trained with far more simulation than the tools of a task can deliver in an hour. They show that
+a task is solvable, not that it is solvable in an hour.
 
 Earlier runs of older models on the first version (v1), its known defects, and the 3v3 ladder are in
 [docs/PILOT_RESULTS.md](docs/PILOT_RESULTS.md).
 
 > Everything graded here is published in this repository, including the hidden worlds and the reference solutions. These seven tasks
-> are worked examples. A hidden evaluation split has to use new laws, partners and seeds that have never been public.
+> are worked examples. A hidden evaluation split has to use new worlds, faults, rivals and seeds that have never been public.
 
 ## How grading stays honest
 
 - **Repeatable.** The same code and seed replay the same match bit for bit on the same build. Compute limits
   are counted in operations, not milliseconds.
-- **Separated.** The agent's tool has no hidden physics, partners or grader in it. A separate root-only process
+- **Separated.** The agent's tool has no hidden physics, rivals or grader in it. A separate root-only process
   serves the hidden world and counts the experiments.
 - **Controlled.** Every frontier task ships with [ablations](harbor/ablations/): plausible submissions that lack something the task is
-  about, and have to fail.
+  about, among them what `claude-opus-5-6` submitted for Sky courier, and have to fail.
 - **Checked against cheats.** Crashing while ahead loses the match, a save needs a touch, and one attacker
   with two parked cars fails the squad task even when it wins.
 
@@ -109,6 +120,8 @@ cargo build --release
 
 # The v2 practice commands
 ./target/release/rocket-bench-agent courier --bot harbor/tasks/sky-courier/solution/courier.js --seeds 1-5
+./target/release/rocket-bench-agent courier --broken --bot harbor/tasks/crossed-wires/solution/pilot.js --seeds 1-5
+./target/release/rocket-bench-agent volley --bot harbor/tasks/sky-volley/solution/player.js --seeds 1-5   # against itself
 
 # Host tools: the graded gauntlet and the ladder
 ./target/release/rocket-bench gauntlet --bot bots/gemini-neon-xhigh/manifest.json

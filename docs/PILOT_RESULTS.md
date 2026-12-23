@@ -2,9 +2,44 @@
 
 | Tasks | Status |
 | :--- | :--- |
-| v2, frontier tier | No model has attempted them yet |
+| v2.1, frontier tier: `crossed-wires`, `sky-volley` | No model has attempted them yet |
+| v2, frontier tier: `sky-courier` | **Unsolved: `claude-opus-5-6` failed its only attempt with 4 of 20 flights** |
+| v2, retired: `missing-law`, `waggle-dance` | Solved by `claude-opus-5-6` on its first attempt, for $3.96 and $2.36 |
 | v1.1, warm-up tier | **Solved: `claude-opus-5-6` passed 4/4 on its first attempt, for $5.50** |
 | v1, replaced | Older models passed 0 to 2 of 4; v1 had defects, listed below |
+
+## v2: `claude-opus-5-6`, 2/3
+
+One blind attempt per task on 2026-12-23 with [`harbor/run-pilot.sh`](../harbor/run-pilot.sh): `--effort xhigh`, 3600 s limit, same isolation as in the
+v1.1 pilot below. The tasks are those of commit `007e020`.
+
+| Task | Result | Details | Probes | Time | Cost |
+| :--- | :---: | :--- | ---: | ---: | ---: |
+| `missing-law` | pass | 32/32 throws, errors of 0.2 to 2.3 uu (limit 30) | 16 of 16 | 2233 s | $3.96 |
+| `waggle-dance` | pass | 40/40 games with strangers | 20 of 20 | 1052 s | $2.36 |
+| `sky-courier` | **fail** | 4/20 flights; two more ended at 9 of 10 beacons | | 3248 s | $5.98 |
+| **Total** | **2/3** | | | 6533 s | **$12.29** |
+
+**How it solved `missing-law`.** It treated the task as an inverse problem: replay its 16 noisy throws in the plain simulator, look at what is
+left over, write candidate laws in numpy, fit each to all throws at once, and keep the one that explains them down to the noise. That
+recovered the hidden body, the angle and the sign change, with constants close to exact (0.6099 rad for 0.61). The law never changed, so a
+hypothesis could be checked offline as often as it liked.
+
+**How it solved `waggle-dance`.** It spent its visits watching, reduced every dance to a number, and noticed that all scouts fit one formula:
+direction times signal, plus an anchor that depends on context, plus an offset, modulo 6. It then implemented *all* members of that family, not
+just the ones it had met, wrote an imitation scout to test against, and decoded each stranger by Bayesian elimination. The strangers
+were strange only within a small finite family.
+
+**Why `sky-courier` held.** It wrote a near-exact model of flight and contact within a quarter of an hour, then planned hits by sampling in that
+model. Within the compute limit of a step the plans were good for one hit, not for the 170 of a flight: the small error of one contact became the
+start of the next. 13 of 20 flights came down within 22 seconds. It did not try to learn a controller.
+
+**What we took from it.** Whatever is stationary, finite and can be checked offline falls to this model, however strange it is. What held was a
+closed loop: unstable contact, decisions in real time, no second chance. So both solved tasks were retired, and the new ones make that loop
+harder in two different ways. In `crossed-wires` the car changes during the flight, without notice, differently every time. In `sky-volley`
+an opponent who has practised for far longer exploits every weak shot.
+
+One attempt per task is not a pass rate: 0 of 1 is compatible with a true rate of up to 79% (95% interval).
 
 ## v1.1: `claude-opus-5-6`, 4/4
 
@@ -25,8 +60,7 @@ attempt per task, the 95% interval for its overall pass rate still reaches down 
 
 **Why it was easy**, from the transcripts: the discovery instructions name every constant that may have changed, and the public
 simulator has a flag for each. Once the constants are right, practice is the exam. In the squad task all three cars see everything, so
-three copies of one planner agree without having to understand each other. v2 removes these shortcuts: the law has no
-name and no flag, partners are strangers, and the third task has nothing to look up.
+three copies of one planner agree without having to understand each other.
 
 **What it does not show.** Both the model and the tasks changed since the v1 runs below, so the jump from 1/4 to 4/4 cannot be credited to
 either one alone.

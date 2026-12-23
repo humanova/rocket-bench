@@ -1,5 +1,4 @@
 pub mod js_bot;
-pub mod js_law;
 pub mod native_bots;
 pub mod wasm_bot;
 
@@ -8,7 +7,6 @@ use rocket_bench_protocol::BotController;
 use std::path::Path;
 
 pub use js_bot::JsBot;
-pub use js_law::JsLaw;
 pub use native_bots::{NativeBot, NativeBotKind};
 pub use wasm_bot::WasmBot;
 

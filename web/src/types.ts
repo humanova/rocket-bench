@@ -53,7 +53,7 @@ export interface ReplayFrame {
   markers?: Marker[];
 }
 
-export type MarkerKind = "target" | "place" | "ghost" | "accent";
+export type MarkerKind = "target" | "place" | "accent";
 
 export interface Marker {
   pos: Vec3;

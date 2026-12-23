@@ -3,14 +3,20 @@
 //! One car with a bottomless boost tank starts in mid-air below a ball. The run lasts until the car
 //! or the ball leaves the air box, or 45 s are up; the score is the number of beacons the ball
 //! visited in order. All rules and the course generator are public; graded seeds are not.
+//!
+//! In a *broken* run the same car flies the same course while it keeps breaking down, see
+//! [`crate::damage`].
 
+use crate::damage::{Breakable, Breakdown};
 use crate::episode::{
     BallStart, CarStart, EpisodeFrame, EpisodeStart, EpisodeTrace, GameView, Referee, run_episode,
 };
-use crate::lab::SplitMix;
 use crate::mutators::MutatorSpec;
+use crate::rng::SplitMix;
 use anyhow::Result;
-use rocket_bench_protocol::{BallSnapshot, BotController, BotErrorLog, CarSnapshot, Marker, MarkerKind};
+use rocket_bench_protocol::{
+    BallSnapshot, BotController, BotErrorLog, CarControls, CarSnapshot, Marker, MarkerKind, Team,
+};
 use serde::{Deserialize, Serialize};
 use std::f32::consts::PI;
 
@@ -26,15 +32,15 @@ fn dist(a: [f32; 3], b: [f32; 3]) -> f32 {
 }
 
 /// Where a run starts and the endless chain of beacons it follows.
-struct Course {
+pub struct Course {
     rng: SplitMix,
-    start: EpisodeStart,
-    next: [f32; 3],
-    after: [f32; 3],
+    pub start: EpisodeStart,
+    pub next: [f32; 3],
+    pub after: [f32; 3],
 }
 
 impl Course {
-    fn new(seed: u64) -> Self {
+    pub fn new(seed: u64) -> Self {
         let mut rng = SplitMix(seed);
         let r = &mut rng;
         let ball = [r.range(-1500.0, 1500.0), r.range(-2000.0, 2000.0), r.range(1000.0, 1300.0)];
@@ -54,7 +60,7 @@ impl Course {
         let after = Self::beacon(next, r);
         let start = EpisodeStart {
             ball: BallStart { pos: ball, vel: ball_vel, ang_vel: [0.0; 3] },
-            cars: vec![CarStart { pos: car, yaw, vel: car_vel, boost: 100.0 }],
+            cars: vec![CarStart { pos: car, yaw, vel: car_vel, boost: 100.0, team: Team::Blue }],
         };
         Self { rng, start, next, after }
     }
@@ -69,7 +75,7 @@ impl Course {
         }
     }
 
-    fn advance(&mut self) {
+    pub fn advance(&mut self) {
         self.next = self.after;
         self.after = Self::beacon(self.after, &mut self.rng);
     }
@@ -78,6 +84,8 @@ impl Course {
 struct Run {
     course: Course,
     visits: Vec<f32>,
+    /// What is wrong with the car, in broken runs.
+    faults: Option<Breakable>,
 }
 
 impl Referee for Run {
@@ -91,7 +99,18 @@ impl Referee for Run {
             self.visits.push(f.t);
             self.course.advance();
         }
+        if let Some(faults) = &mut self.faults {
+            faults.advance(f.t);
+        }
         None
+    }
+
+    fn act(&mut self, _: usize, command: CarControls) -> CarControls {
+        self.faults.as_mut().map_or(command, |f| f.send(command))
+    }
+
+    fn thruster(&self, _: usize) -> Option<[f32; 3]> {
+        self.faults.as_ref().map(|f| f.damage().thruster)
     }
 
     fn view(&self, _: usize) -> GameView {
@@ -123,6 +142,9 @@ pub struct CourierReport {
     pub ended: Option<String>,
     /// When each beacon was visited (s).
     pub visits: Vec<f32>,
+    /// Broken runs only: every breakdown, which the bot is never told about.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub breakdowns: Vec<Breakdown>,
     pub bot_errors: BotErrorLog,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub samples: Vec<CourierSample>,
@@ -133,17 +155,22 @@ pub fn courier_world() -> MutatorSpec {
     MutatorSpec { boost_used_per_second: Some(0.0), ..MutatorSpec::default() }
 }
 
-pub fn run_courier(seed: u64, bot: Box<dyn BotController>) -> Result<(CourierReport, EpisodeTrace)> {
+pub fn run_courier(
+    seed: u64,
+    broken: bool,
+    bot: Box<dyn BotController>,
+) -> Result<(CourierReport, EpisodeTrace)> {
     let course = Course::new(seed);
     let start = course.start.clone();
-    let mut run = Run { course, visits: Vec::new() };
-    let mut trace = run_episode(&courier_world(), None, &start, MAX_SECS, &mut [bot], &mut run)?;
+    let mut run = Run { course, visits: Vec::new(), faults: broken.then(|| Breakable::new(seed)) };
+    let mut trace = run_episode(&courier_world(), &start, MAX_SECS, &mut [bot], &mut run)?;
     let report = CourierReport {
         seed,
         score: run.visits.len() as u32,
         secs: trace.secs(),
         ended: trace.ended.clone(),
         visits: run.visits,
+        breakdowns: run.faults.map(|f| f.log).unwrap_or_default(),
         bot_errors: trace.errors.pop().unwrap_or_default(),
         samples: Vec::new(),
     };
@@ -178,7 +205,7 @@ mod tests {
         handbrake: false } }; };";
 
     fn fly(seed: u64, source: &str) -> (CourierReport, EpisodeTrace) {
-        run_courier(seed, Box::new(JsBot::from_source("t".into(), source).unwrap())).unwrap()
+        run_courier(seed, false, Box::new(JsBot::from_source("t".into(), source).unwrap())).unwrap()
     }
 
     #[test]
@@ -216,7 +243,7 @@ mod tests {
 
     #[test]
     fn beacons_count_once_in_order_and_the_chain_moves_on() {
-        let mut run = Run { course: Course::new(5), visits: Vec::new() };
+        let mut run = Run { course: Course::new(5), visits: Vec::new(), faults: None };
         let start = run.course.start.clone();
         let (_, trace) = fly(5, RAM);
         let mut frame = trace.frames[0].clone();

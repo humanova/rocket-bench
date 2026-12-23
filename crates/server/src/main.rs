@@ -23,7 +23,7 @@ use rocket_bench_sim::{
     ensure_rocketsim_initialized, generate_arena_mesh, run_match, run_trajectory, scenario_start,
 };
 use rocket_bench_verifier::{
-    ScenarioSuiteSpec, Submission, SuiteEvalReport, named_profile, resolve_profile,
+    ScenarioSuiteSpec, SuiteEvalReport, named_profile, resolve_profile,
     run_frontier_suite, run_gauntlet, run_gauntlet_with_mutators, run_scenario_suite,
 };
 use std::{
@@ -124,11 +124,8 @@ enum Command {
         #[arg(long)]
         suite: PathBuf,
         /// Path to submitted bot bundle (e.g. /app/bot.js) or native spec
-        #[arg(long, required_unless_present = "law", default_value = "", hide_default_value = true)]
+        #[arg(long)]
         bot: String,
-        /// Path to a submitted law of nature (e.g. /app/law.js), for suites that grade one
-        #[arg(long, conflicts_with = "bot")]
-        law: Option<PathBuf>,
         /// Write one replay per graded case into this directory (v2 suites only)
         #[arg(long)]
         replays: Option<PathBuf>,
@@ -919,7 +916,6 @@ async fn main() -> Result<()> {
         Command::EvalSuite {
             suite,
             bot,
-            law,
             replays,
             physics_report,
             reward_txt,
@@ -969,23 +965,14 @@ async fn main() -> Result<()> {
             });
 
             // A bad submission is a graded zero; only suite or engine problems are errors.
-            let reg = if law.is_some() { Err(anyhow::anyhow!("no bot")) } else { load_registered_from_arg(&bot) };
+            let reg = load_registered_from_arg(&bot);
             let make_bot = || match &reg {
                 Ok(reg) => load_bot_with_id(reg),
                 Err(e) => anyhow::bail!("{e:#}"),
             };
             let eval_report = if suite_spec.frontier.is_some() {
-                let source = law
-                    .as_ref()
-                    .map(|p| std::fs::read(p).with_context(|| format!("Reading law {}", p.display())))
-                    .transpose()?
-                    .map(|bytes| String::from_utf8_lossy(&bytes).into_owned());
-                let submission = match &source {
-                    Some(source) => Submission::Law(source),
-                    None => Submission::Bot(&make_bot),
-                };
                 let dir = suite.parent().unwrap_or(Path::new("."));
-                run_frontier_suite(&suite_spec, dir, &submission, |name, replay| match &replays {
+                run_frontier_suite(&suite_spec, dir, &make_bot, |name, replay| match &replays {
                     Some(out) => {
                         std::fs::create_dir_all(out)?;
                         Ok(std::fs::write(out.join(format!("{name}.rsim.gz")), replay.to_gzip_bytes()?)?)
@@ -993,7 +980,6 @@ async fn main() -> Result<()> {
                     None => Ok(()),
                 })?
             } else {
-                anyhow::ensure!(law.is_none(), "this suite grades a bot, not a law");
                 run_scenario_suite(&suite_spec, make_bot, |opp| load_bot(opp), physics_val.as_ref())?
             };
             // From here on the watchdog can no longer overwrite the verdict.

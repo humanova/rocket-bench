@@ -1,13 +1,13 @@
 # Kaggle Benchmark Fund proposal: `rocket-bench`
 
-**Discovery, understanding others, and control through contact, graded by a physics simulator**
+**Real-time control through contact: alone, in a machine that breaks, and against an opponent. Graded by a physics simulator**
 
 - **Track:** Kaggle Benchmarks, Partnerships Track
 - **Format:** Harbor 0.30 tasks (`schema_version = "1.4"`), separate verifier container, no network, non-root agent
 - **License:** MIT for the engine and public tasks. Third-party licenses are in [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES)
-- **Status:** 7 working tasks. The 4 warm-up tasks (v1.1) pass everything in containers on linux/amd64: image builds, isolation, refused
-  extra probes, oracle 1.0, no-op 0.0. The 3 frontier tasks (v2) pass the same checks natively; their first container run and their first
-  model runs are still to come (section 5)
+- **Status:** 7 working tasks. The 4 warm-up tasks (v1.1) and `sky-courier` pass everything in containers on linux/amd64: image builds,
+  isolation, refused extra probes, oracle 1.0, no-op 0.0. `crossed-wires` and `sky-volley` are new in v2.1 and pass the same checks natively; their
+  first container run and first model runs are still to come (section 5)
 - **Request:** **$53,440** over 16 weeks at 20 hours per week, paid in three milestones (section 8)
 - **Legal owner / contracting party:** Individual — Emir Erbasan (`humanova`), Istanbul, Türkiye (full street address and signatory documentation provided upon award)
 - **Maintainer and contact:** Emir Erbasan (`humanova`), creator & lead maintainer, `emir@erbasan.me`
@@ -16,16 +16,19 @@
 
 ## 1. Why this, why now
 
-Opus 5.6 solved our first version for $5.50, and we published that. Four tasks, one blind attempt each, all passed. The reasons are
-instructive: the instructions *named* the constants to find, the simulator had a flag for each of them, and three copies of one
-planner coordinate without having to understand each other.
+Opus 5.6 solved our first version for $5.50, and we published that. So we built three harder tasks, gave it an hour for each, and it solved two of
+them on its first blind attempt: finding an unknown law of nature from noisy experiments, and understanding strangers who speak by driving. We
+published that too, and retired both.
 
-So the second version asks for what those tasks left out:
+The transcripts show a pattern. Whatever stands still, has finitely many possibilities and can be checked offline, this model finds: it collects data,
+fits, checks, repeats. The task that held had no offline shortcut. It asks for a closed loop: balance a ball on a flying car for 45 seconds, where
+every touch disturbs the next. The best attempt managed 4 flights of the 18 it needed.
 
-1. **Discovery without a hypothesis class.** Something acts on the ball that the simulator does not know. Nobody says what kind of thing it is.
-2. **Understanding strangers.** A partner knows what you need and can only tell you by driving. What it means depends on context, and you are
-   graded with partners you have never met.
-3. **Control through contact, for a long time.** Balance a ball on a flying car for 45 seconds, where every touch disturbs the next.
+The frontier tier is now built on that loop, in three settings:
+
+1. **Alone.** Keep it going for 45 seconds.
+2. **In a machine that breaks.** The controls are scrambled, delayed and bent in mid-flight, without notice, differently every time.
+3. **Against an opponent** who learned the game by self-play and exploits every weak shot.
 
 The simulator grades everything. There is no LLM or human judge, grading needs only CPUs and takes from seconds to a few minutes, and
 every run can be watched in a browser.
@@ -36,20 +39,20 @@ We do not claim that scores predict performance on real robots, or in real scien
 
 | Task | The agent submits | Pass condition | Reference | No-op | Strongest ablation |
 | :--- | :--- | :--- | :---: | :---: | :--- |
-| `missing-law` | a law of nature, as code | 28/32 unseen throws within 30 uu RMS, 6/8 of each kind | 1.0 (32/32) | 0.0 | 0.0 (21/32): all of it right except what triggers a sign change |
-| `waggle-dance` | a bot that reads its partner | 36/40 games with strangers | 1.0 (40/40) | 0.0 | 0.0 (32/40): blind to one of five frames of reference |
 | `sky-courier` | a pilot | 18/20 flights with 10 beacons or more | 1.0 (20/20) | 0.0 | 0.0 (0/20): predictive control, tuned feedback, or learning in a homemade simulator |
+| `crossed-wires` | a pilot that notices what broke | 17/20 flights with 8 beacons or more | 1.0 (19/20) | 0.0 | 0.0 (8/20): the reference without its model of the delay. An expert pilot of healthy cars, given our damage estimator: 0/20 |
+| `sky-volley` | a player | 12/20 rallies against each of three hidden rivals | 1.0 (19, 18, 18) | 0.0 | 0.0 (16, 11, 1): the second-best rival itself. A copy of the best one: 8, 4, 4 |
 
-**Controls.** Eighteen ablations each lack something the task is about, and all of them score 0. On cases drawn at random after
-the suites were fixed, the references solve 198/200 throws, 238/240 games and 447/450 flights. Details, including what is hidden:
-[harbor/README.md](README.md#how-the-frontier-tasks-were-calibrated).
+**Controls.** Twenty ablations each lack something the task is about, and all of them score 0. Among them is the bot that
+Opus 5.6 itself submitted for `sky-courier`, also with our own damage estimator attached. On cases drawn at random after the suites were fixed, the
+references solve 447/450 flights of `sky-courier`, 1936/2000 of `crossed-wires`, and 98%, 98% and 89% of 1000 rallies against each rival. Details, including what is hidden: [harbor/README.md](README.md#how-the-frontier-tasks-were-calibrated).
 
-**Fairness.** Everything an agent needs is in the instructions or can be found out with the budget it has: every gate, the sensor noise, the
-observation format, the probe budget. Practice is unlimited and uses the grader's own simulation code. What the instructions hold back, they say so.
+**Fairness.** Everything an agent needs is in the instructions or can be found out with the budget it has: every gate, how
+the car can break, the observation format, the probe budget. Practice is unlimited and uses the grader's own simulation code. What the instructions hold back, they say so.
 
-**What we do not know yet.** Whether Opus 5.6 or any other model passes them. The references are *privileged*: they are told the form of the
-law, know the kinds of habits scouts have, or were trained on far more simulation than an agent can run in an hour. They prove
-solvable, not solvable-in-an-hour. Section 5 says how we will find out and what we will do with a task that turns out easy.
+**What we do not know yet.** Whether Opus 5.6 or any other model passes the two new tasks. The references are *privileged*: they were trained on far more
+simulation than an agent can run in an hour. They prove solvable, not solvable-in-an-hour. Section 5 says how we will find out and what we will do with a
+task that turns out easy.
 
 ## 3. The warm-up tier (v1.1): four public tasks
 
@@ -93,6 +96,14 @@ grading rules could be gamed. All of it is fixed and covered by automated tests,
 One attempt per task leaves room for luck: the 95% interval for the overall pass rate is 51% to 100%. It is enough to say that this tier does not
 separate frontier models.
 
+**v2, `claude-opus-5-6` (xhigh), one blind attempt per task, 3600 s: 2/3 for $12.29.**
+
+| Task | Result | Time | Cost | Since then |
+| :--- | :--- | ---: | ---: | :--- |
+| `missing-law` | 1.0 (32/32 throws) | 2233 s | $3.96 | retired |
+| `waggle-dance` | 1.0 (40/40 games) | 1052 s | $2.36 | retired |
+| `sky-courier` | 0.0 (4/20 flights, two more ended at 9 of 10 beacons) | 3248 s | $5.98 | unchanged |
+
 **v1** (replaced; one attempt per cell, different harnesses, known defects; not a model comparison):
 
 | Task | `claude-opus-5` (max) | `claude-opus-5-5` (xhigh), run 1 | `claude-opus-5-5` (xhigh), run 2 | Gemini Neon (XHigh) † |
@@ -121,18 +132,20 @@ published:
 | Strongest available model, 10 trials at 3600 s | passes at most 3 |
 | Reference on fresh cases | solves at least 95% of random suites |
 | A strong model from a second vendor, 10 trials | also passes at most 3 |
-| **Control:** the same model, given what is hidden (the form of the law, the kinds of habits, a trained policy to start from) | passes |
+| **Control:** the same model, given what an hour cannot buy (a trained policy to start from, a working damage estimator, unlimited visits) | passes |
 
-The last row is what separates "hard for the reason we claim" from "broken". A task that fails any row is sharpened, or moved to the public
-warm-up tier with its result, as happened to v1.1.
+The last row is what separates "hard for the reason we claim" from "broken". A task that fails any row is sharpened, retired, or moved to
+the public warm-up tier with its result. All of v1.1 and two of the first three v2 tasks have already failed the first row.
 
 **Known limitations today**
 
-- **No model has tried v2.** The pilot above is the first thing the grant would scale up, and we will have a first run before final submission.
-- **v2 images have not been built in CI yet.** The workflow that passed for v1.1 covers them.
-- **Published worlds are burned.** Laws, scouts, seeds and solutions of the public tasks are in the repository. The hidden split uses new ones.
-- **`sky-courier` rewards compute.** An agent with much more CPU time could train its way to a pass, so the two-core, one-hour limit is part of
-  the task.
+- **No model has tried `crossed-wires` or `sky-volley`.** We will have first runs before final submission. For `sky-courier` there is one run.
+- **Their images have not been built in CI yet.** The workflow that passed for the other five covers them.
+- **Published worlds are burned.** Rivals, seeds and solutions of the public tasks are in the repository. The hidden split uses new ones.
+- **The frontier tier rewards compute.** An agent with much more CPU time could train its way to a pass, as our references did, so the two-core,
+  one-hour limit is part of the tasks.
+- **It is narrow.** All three tasks need the same basic skill, on purpose: that is where the strongest model we tried fails. A model that gets
+  good at it may pass all three.
 - **Reproducibility is per build.** Results repeat exactly on one build. Between CPU architectures they can differ slightly; margins absorb that, and
   the v1.1 references pass on both arm64 and amd64.
 
@@ -140,13 +153,13 @@ warm-up tier with its result, as happened to v1.1.
 
 | Family | Public | Hidden | What varies between tasks |
 | :--- | ---: | ---: | :--- |
-| A. Missing laws | 3 | 5 | What is unseen and what it depends on: memory, delays, hidden bodies, conditions, effects of cars on the ball |
-| B. Strangers | 3 | 5 | What partners can signal with, what it refers to, partners that change their mind, more than one partner |
-| C. Contact | 2 | 6 | What is carried and how: moving targets, handing over between cars, changed or changing car dynamics |
+| A. Alone | 2 | 5 | What is carried and how: moving targets, other loads, handing over between cars |
+| B. In a machine that breaks | 3 | 5 | What can fail and how fast: sensors, weight, wind, slow wear instead of sudden damage |
+| C. Against others | 3 | 6 | The game, how strong the rivals are and how they play, rivals that adapt, two against two |
 | **Total** | **8** | **16** | |
 
 The three existing tasks are the first public task of each family. We are asking for **calibrated families, not for sixty handmade levels**: each comes with a
-generator, a reference, ablations and an acceptance test, so that a burned or saturated task can be replaced by a fresh one. Hidden laws, partners and
+generator, a reference, ablations and an acceptance test, so that a burned or saturated task can be replaced by a fresh one. Hidden worlds, rivals and
 seeds are never committed to the public repository. The four warm-up tasks come on top.
 
 The browser viewer (WebAssembly, no server) can play any graded run, so a leaderboard entry can be inspected by anyone.

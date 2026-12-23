@@ -26,8 +26,6 @@ pub const JS_WALL_BACKSTOP: Duration = Duration::from_secs(2);
 
 const PRELUDE: &str = include_str!("js_prelude.js");
 const BOOTSTRAP: &str = include_str!("js_bootstrap.js");
-/// Scripts written by the submitter, as named in stack traces.
-const USER_SCRIPTS: [&str; 2] = ["bot.js", "law.js"];
 
 /// Interrupt state shared with the QuickJS runtime callback.
 struct Budget {
@@ -68,7 +66,9 @@ impl Budget {
 /// - `Math.random`, `Date` and `performance.now` depend only on the match seed and sim tick.
 pub struct JsBot {
     id: String,
-    sandbox: Sandbox,
+    _runtime: Runtime,
+    context: Context,
+    budget: Arc<Budget>,
     tick_ops: u64,
 }
 
@@ -84,7 +84,7 @@ fn describe_js_error(err: CaughtError<'_>) -> String {
             if let Some(frame) = ex
                 .stack()
                 .as_deref()
-                .and_then(|s| s.lines().map(str::trim).find(|l| USER_SCRIPTS.iter().any(|f| l.contains(f))))
+                .and_then(|s| s.lines().map(str::trim).find(|l| l.contains("bot.js")))
             {
                 out.push_str(&format!(" ({frame})"));
             }
@@ -107,16 +107,18 @@ fn eval_script(ctx: &Ctx<'_>, name: &str, source: &str) -> std::result::Result<(
     CaughtError::catch(ctx, res).map_err(describe_js_error)
 }
 
-/// One isolated QuickJS runtime with the deterministic prelude, `source` and a bootstrap loaded.
-pub(crate) struct Sandbox {
-    _runtime: Runtime,
-    context: Context,
-    budget: Arc<Budget>,
-}
+impl JsBot {
+    pub fn from_file(path: &Path) -> Result<Self> {
+        let source = std::fs::read_to_string(path)
+            .with_context(|| format!("Failed to read JS bot at {}", path.display()))?;
+        let stem = path
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("js-bot");
+        Self::from_source(format!("js:{stem}"), &source)
+    }
 
-impl Sandbox {
-    /// `what` names the script in error messages ("bot", "law").
-    pub(crate) fn load(what: &str, id: &str, source: &str, bootstrap: &str) -> Result<Self> {
+    pub fn from_source(id: String, source: &str) -> Result<Self> {
         let runtime = Runtime::new().context("Failed to create QuickJS runtime")?;
         runtime.set_memory_limit(DEFAULT_JS_MEM_LIMIT_BYTES);
         runtime.set_max_stack_size(DEFAULT_JS_STACK_LIMIT_BYTES);
@@ -134,30 +136,20 @@ impl Sandbox {
         budget.arm(DEFAULT_JS_INIT_OPS);
         let loaded = context.with(|ctx| {
             eval_script(&ctx, "rocket-bench-prelude", PRELUDE)?;
-            eval_script(&ctx, &format!("{what}.js"), source)?;
-            eval_script(&ctx, "rocket-bench-bootstrap", bootstrap)
+            eval_script(&ctx, "bot.js", source)?;
+            eval_script(&ctx, "rocket-bench-bootstrap", BOOTSTRAP)
         });
         if let Err(err) = loaded {
-            anyhow::bail!("Failed to load JS {what} `{id}`: {err}");
+            anyhow::bail!("Failed to load JS bot `{id}`: {err}");
         }
-        Ok(Self { _runtime: runtime, context, budget })
-    }
 
-    /// Call the global function `name` within a budget of `ops` interpreter operations.
-    pub(crate) fn call<A, R>(&self, name: &str, args: A, ops: u64) -> Result<R, BotFault>
-    where
-        A: for<'js> rquickjs::function::IntoArgs<'js>,
-        R: for<'js> rquickjs::FromJs<'js>,
-    {
-        self.budget.arm(ops);
-        let res = self.context.with(|ctx| {
-            let call = || {
-                let func: Function = ctx.globals().get(name)?;
-                func.call::<_, R>(args)
-            };
-            CaughtError::catch(&ctx, call()).map_err(describe_js_error)
-        });
-        res.map_err(|msg| self.fault(msg))
+        Ok(Self {
+            id,
+            _runtime: runtime,
+            context,
+            budget,
+            tick_ops: DEFAULT_JS_TICK_OPS,
+        })
     }
 
     fn fault(&self, message: String) -> BotFault {
@@ -173,27 +165,10 @@ impl Sandbox {
     }
 }
 
-pub(crate) fn serialize_fault(e: serde_json::Error) -> BotFault {
+fn serialize_fault(e: serde_json::Error) -> BotFault {
     BotFault {
         kind: "serialize".into(),
         message: e.to_string(),
-    }
-}
-
-impl JsBot {
-    pub fn from_file(path: &Path) -> Result<Self> {
-        let source = std::fs::read_to_string(path)
-            .with_context(|| format!("Failed to read JS bot at {}", path.display()))?;
-        let stem = path
-            .file_stem()
-            .and_then(|s| s.to_str())
-            .unwrap_or("js-bot");
-        Self::from_source(format!("js:{stem}"), &source)
-    }
-
-    pub fn from_source(id: String, source: &str) -> Result<Self> {
-        let sandbox = Sandbox::load("bot", &id, source, BOOTSTRAP)?;
-        Ok(Self { id, sandbox, tick_ops: DEFAULT_JS_TICK_OPS })
     }
 }
 
@@ -213,13 +188,32 @@ impl BotController for JsBot {
             .seed
             .wrapping_add(u64::from(meta.car_id).wrapping_mul(0x9e37_79b9_7f4a_7c15));
         let (lo, hi) = (stream as u32 as i32, (stream >> 32) as u32 as i32);
-        self.sandbox.call("__rb_reset", (meta_json, lo, hi), DEFAULT_JS_INIT_OPS)
+
+        self.budget.arm(DEFAULT_JS_INIT_OPS);
+        let res = self.context.with(|ctx| {
+            let call = || {
+                let func: Function = ctx.globals().get("__rb_reset")?;
+                func.call::<_, ()>((meta_json, lo, hi))
+            };
+            CaughtError::catch(&ctx, call()).map_err(describe_js_error)
+        });
+        res.map_err(|msg| self.fault(msg))
     }
 
     fn step(&mut self, obs: &BotObservation) -> Result<BotStepOutput, BotFault> {
         let obs_json = serde_json::to_string(obs).map_err(serialize_fault)?;
         let now_ms = f64::from(obs.tick) * 1000.0 / f64::from(BOT_HZ);
-        let out_json: String = self.sandbox.call("__rb_step", (obs_json, now_ms), self.tick_ops)?;
+
+        self.budget.arm(self.tick_ops);
+        let res = self.context.with(|ctx| {
+            let call = || {
+                let func: Function = ctx.globals().get("__rb_step")?;
+                func.call::<_, String>((obs_json, now_ms))
+            };
+            CaughtError::catch(&ctx, call()).map_err(describe_js_error)
+        });
+        let out_json = res.map_err(|msg| self.fault(msg))?;
+
         serde_json::from_str::<BotStepOutput>(&out_json).map_err(|e| BotFault {
             kind: "invalid_output".into(),
             message: e.to_string(),
@@ -250,7 +244,7 @@ mod tests {
             cars: vec![],
             pads: vec![],
             beacons: vec![],
-            forage: None,
+            volley: None,
         }
     }
 
@@ -370,7 +364,7 @@ mod tests {
     #[test]
     fn ordinary_observations_do_not_mention_the_v2_games() {
         let json = serde_json::to_value(obs_at(0)).unwrap();
-        assert!(json.get("beacons").is_none() && json.get("forage").is_none(), "{json}");
+        assert!(json.get("beacons").is_none() && json.get("volley").is_none(), "{json}");
         let mut obs = obs_at(0);
         obs.beacons = vec![[1.0, 2.0, 3.0]];
         assert_eq!(serde_json::to_value(&obs).unwrap()["beacons"][0][2], 3.0);

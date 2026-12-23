@@ -148,10 +148,9 @@ jobs:
             echo "  agent user cannot read the hidden world, the counter or the daemon"
 
             case "$name" in
-              missing-law) probe=(--throw '{"pos": [0, 0, 900], "secs": 0.5}') ;;
-              waggle-dance)
+              sky-volley)
                 as_agent sh -c 'echo "globalThis.step = () => ({});" >/tmp/idle.js'
-                probe=(--scout 0 --bot /tmp/idle.js)
+                probe=(--rival 0 --bot /tmp/idle.js)
                 ;;
               *) probe=(--scenario ball_drop --secs 0.5) ;;
             esac
@@ -170,7 +169,7 @@ jobs:
               reply="$(as_agent rocket-bench probe "${probe[@]}" --json 2>/dev/null)" || rc=$?
               [ "$rc" -eq 3 ] || fail "$name: probe $((max + 1))$when exited $rc, want 3"
               jq -e --argjson max "$max" \
-                '.error.code == "budget_exhausted" and .probes_used == $max and (has("samples") | not)' \
+                '.error.code == "budget_exhausted" and .probes_used == $max and (has("samples") or has("rallies") | not)' \
                 <<<"$reply" >/dev/null || fail "$name: probe $((max + 1))$when was not refused: $reply"
               echo "  probe $((max + 1)) refused$when"
             done
