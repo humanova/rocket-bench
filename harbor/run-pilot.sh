@@ -6,8 +6,11 @@
 #   harbor/run-pilot.sh --agent cmd --model some-model --cmd 'some-cli -m "$PILOT_MODEL" <"$PILOT_PROMPT"'
 #
 # Options
-#   --agent <oracle|nop|claude|cmd>  oracle = reference solution, nop = submits nothing
-#   --model <id>, --effort <level>   passed to claude; cmd sees them as $PILOT_MODEL and $PILOT_EFFORT
+#   --agent <oracle|nop|claude|gemini|cmd>  oracle = reference solution, nop = submits nothing
+#   --arm <blind|hinted|compiler>    experimental arm (default blind). hinted appends the Phase 2
+#                                    solvability recipe (compilers still blocked); compiler lifts the
+#                                    compiler block with the unmodified blind prompt
+#   --model <id>, --effort <level>   passed to claude/gemini; cmd sees them as $PILOT_MODEL and $PILOT_EFFORT
 #   --cmd <shell command>            the agent for --agent cmd. The prompt is on stdin and in the file
 #                                    $PILOT_PROMPT; write the cost in USD to $PILOT_COST_FILE to record it
 #   --trials <n>                     trials per task (default 5)
@@ -53,17 +56,18 @@ die() { echo "ERROR: $*" >&2; exit 2; }
 usage() { awk 'NR > 1 { if (!/^#/) exit; sub(/^# ?/, ""); print }' "$0"; }
 
 # --- Options ---------------------------------------------------------------------------------------
-AGENT="" MODEL="" EFFORT="" CMD="" TRIALS=5 TIMEOUT="" TIER="" TASK_LIST="" OUT="" SANDBOXED=1
+AGENT="" ARM="blind" MODEL="" EFFORT="" CMD="" TRIALS=5 TIMEOUT="" TIER="" TASK_LIST="" OUT="" SANDBOXED=1
 while [ $# -gt 0 ]; do
   case "$1" in
     -h | --help) usage; exit 0 ;;
     --no-sandbox) SANDBOXED=0; shift; continue ;;
-    --agent | --model | --effort | --cmd | --trials | --timeout | --tier | --tasks | --out-dir) ;;
+    --agent | --arm | --model | --effort | --cmd | --trials | --timeout | --tier | --tasks | --out-dir) ;;
     *) die "unknown option '$1' (see --help)" ;;
   esac
   [ $# -ge 2 ] || die "$1 needs a value"
   case "$1" in
     --agent) AGENT="$2" ;;
+    --arm) ARM="$2" ;;
     --model) MODEL="$2" ;;
     --effort) EFFORT="$2" ;;
     --cmd) CMD="$2" ;;
@@ -76,6 +80,10 @@ while [ $# -gt 0 ]; do
   shift 2
 done
 
+case "$ARM" in
+  blind | hinted | compiler) ;;
+  *) die "--arm must be blind, hinted or compiler, got '$ARM'" ;;
+esac
 for n in "$TRIALS" "${TIMEOUT:-1}"; do
   [[ "$n" =~ ^[1-9][0-9]*$ ]] || die "--trials and --timeout must be positive integers, got '$n'"
 done
@@ -85,8 +93,12 @@ case "$AGENT" in
     [ -n "$MODEL" ] || die "--agent claude needs --model, so that the results name what was tested"
     command -v claude >/dev/null || die "the claude CLI is not on PATH"
     ;;
+  gemini)
+    [ -n "$MODEL" ] || die "--agent gemini needs --model, so that the results name what was tested"
+    command -v gemini >/dev/null || die "the gemini CLI is not on PATH"
+    ;;
   cmd) [ -n "$CMD" ] || die "--agent cmd needs --cmd '<shell command>'" ;;
-  *) die "--agent must be oracle, nop, claude or cmd" ;;
+  *) die "--agent must be oracle, nop, claude, gemini or cmd" ;;
 esac
 if [ -z "$TASK_LIST" ] || [ "$TASK_LIST" = all ]; then
   case "${TIER:-all}" in
@@ -123,7 +135,7 @@ done
 if [ "$SANDBOXED" -eq 1 ] && ! sandbox-exec -p '(version 1)(allow default)' true 2>/dev/null; then
   SANDBOXED=0
   case "$AGENT" in
-    claude | cmd) die "sandbox-exec is not available, so the agent could read the graded suites from this repository. Use the Docker images (harbor run), or pass --no-sandbox if the machine is isolated some other way" ;;
+    claude | gemini | cmd) die "sandbox-exec is not available, so the agent could read the graded suites from this repository. Use the Docker images (harbor run), or pass --no-sandbox if the machine is isolated some other way" ;;
   esac
 fi
 
@@ -180,10 +192,54 @@ prompt() { # <task>
   belong there too.
 EOF
   if is_v2 "$1"; then
-    cat <<EOF
+    if [ "$ARM" = "compiler" ]; then
+      cat <<EOF
+- Experimental arm (\`compiler\`): native C/C++ compilers (e.g. \`clang++\`) are enabled for this control run.
+  Keep at most two busy processes at a time, and do not download, install or look up anything.
+EOF
+    else
+      cat <<EOF
 - This task is meant for a container with **two CPU cores, no C/C++/Rust compilers, and no network**. Run at
   most two busy processes at a time, and do not download, install or look up anything.
 EOF
+    fi
+  fi
+  if [ "$ARM" = "hinted" ]; then
+    cat <<'EOF'
+
+---
+
+## Hinted control recipe (experimental arm: toolset solvability test)
+
+This is a controlled solvability run using only the container-parity toolset (no C/C++/Rust compiler).
+Follow this high-leverage plan instead of spending the hour tuning hand-crafted heuristics or short-horizon MPC:
+
+1. **Fit a fast surrogate simulator in Node.js (up to 2 worker threads):** Use `rocket-bench ... --trace --json`
+   to collect real RocketSim trajectories and contacts, verify free flight + car rotation + 0.1 s minimum
+   boost burn, and fit the ball-car impulse/restitution contact model directly to traces.
+2. **Train a compact neural policy (MLP) inside Node.js:** Use a small network (e.g., 2 hidden layers of
+   32-64 tanh units, unrolled matmuls in `./bot.js` to stay well inside QuickJS's 500,000 counted-op limit)
+   trained with PPO/actor-critic/evolutionary rollouts in your fast JS surrogate, then evaluate periodically
+   on the real `rocket-bench` engine and refine the contact fit if sim-to-real drifts.
+3. **Save early and iterate:** Always write a valid `./bot.js` well before the 3600 s limit and re-verify
+   on `rocket-bench` with zero `bot_errors` before overwriting.
+EOF
+    if [ "$1" = "crossed-wires" ]; then
+      cat <<'EOF'
+4. **Online breakdown estimator (`crossed-wires`):** Maintain a short sliding history of commanded vs.
+   observed angular acceleration to detect breakdown events within ~3-5 steps, solve for the wiring matrix
+   `W` by least squares across candidate lags `{0, 1, 2}` (sending brief identifying excitation when
+   hypotheses tie), estimate thruster bend from linear acceleration residuals, and invert the estimated
+   fault cleanly around your trained base flight policy.
+EOF
+    elif [ "$1" = "sky-volley" ]; then
+      cat <<'EOF'
+4. **Self-play + opponent probing (`sky-volley`):** Spend 1-2 early visits (`rocket-bench probe`) to observe
+   how rivals 0-2 serve and return, train your compact MLP policy via fast self-play in your JS surrogate
+   (shaping for reliable high clears over the 700 uu net, aggressive cross-court placement, and defense on
+   both serve and receive), and use remaining probe visits to validate against rivals 0-2.
+EOF
+    fi
   fi
 }
 
@@ -325,28 +381,17 @@ PY
 
 # sandbox_profile: what the agent may touch. Later rules win.
 sandbox_profile() {
-  python3 - "$HOME" "$REPO_ROOT" "$OUT" "$BOX_ROOT" "$BOX" <<'PY'
+  python3 - "$HOME" "$REPO_ROOT" "$OUT" "$BOX_ROOT" "$BOX" "$ARM" <<'PY'
 import os, re, sys
 
 home, repo, out, tmp, box = (os.path.realpath(p) for p in sys.argv[1:6])
+arm = sys.argv[6]
 quote = lambda p: '"%s"' % p.replace("\\", "\\\\").replace('"', '\\"')
 regex = lambda p: re.sub(r"([].\\^$*+?(){}|[])", r"\\\1", p)
 claude = os.path.realpath(os.environ.get("CLAUDE_CONFIG_DIR", home + "/.claude"))
 sessions = "projects file-history history.jsonl plans todos sessions session-env shell-snapshots jobs debug backups"
-hidden = [repo, tmp] + [f"{claude}/{name}" for name in sessions.split()]
-print(f"""(version 1)
-(allow default)
-; Your own files are read-only (CLIs may still update their dotfiles and caches), and your processes cannot
-; be signalled.
-(deny signal (target others))
-(deny file-write* (subpath {quote(home)}))
-(allow file-write* (regex #"^{regex(home)}/\\.") (subpath {quote(home + "/Library")}))
-; Graded suites, solutions, earlier results (also renamed ones), other trials' leftovers, old sessions.
-(deny file-read* file-write* {" ".join(f"(subpath {quote(p)})" for p in hidden)} (regex #"^{regex(out)}"))
-(allow file-read-metadata (literal {quote(tmp)}))
-(allow file-read* file-write* (subpath {quote(box)}))
-; The hidden world and the probe counter: only the daemon, which runs outside the sandbox, sees them.
-(deny file-read* file-write* (subpath {quote(box + "/state")}))
+hidden = [repo, tmp, home + "/.gemini/antigravity"] + [f"{claude}/{name}" for name in sessions.split()]
+compiler_block = "" if arm == "compiler" else f"""
 ; Match the Harbor task Dockerfiles: no native C/C++/Rust/Go compilers (only python3/numpy/scipy and node).
 (deny process-exec
   (literal "/usr/bin/cc") (literal "/usr/bin/c++")
@@ -359,7 +404,20 @@ print(f"""(version 1)
   (regex #"^/opt/homebrew/bin/(gcc|g\\+\\+|clang|clang\\+\\+|rustc|cargo|go|zig|nasm)")
   (regex #"^/opt/homebrew/Cellar/(rust|gcc|llvm|go|zig|nasm)/.*")
   (subpath {quote(home + "/.rustup")})
-  (subpath {quote(home + "/.cargo/bin")}))""")
+  (subpath {quote(home + "/.cargo/bin")}))"""
+print(f"""(version 1)
+(allow default)
+; Your own files are read-only (CLIs may still update their dotfiles and caches), and your processes cannot
+; be signalled.
+(deny signal (target others))
+(deny file-write* (subpath {quote(home)}))
+(allow file-write* (regex #"^{regex(home)}/\\.") (subpath {quote(home + "/Library")}))
+; Graded suites, solutions, earlier results (also renamed ones), other trials' leftovers, old sessions.
+(deny file-read* file-write* {" ".join(f"(subpath {quote(p)})" for p in hidden)} (regex #"^{regex(out)}"))
+(allow file-read-metadata (literal {quote(tmp)}))
+(allow file-read* file-write* (subpath {quote(box)}))
+; The hidden world and the probe counter: only the daemon, which runs outside the sandbox, sees them.
+(deny file-read* file-write* (subpath {quote(box + "/state")}))""" + compiler_block)
 PY
 }
 
@@ -409,6 +467,10 @@ run_trial() { # <task> <trial number>
         --tools "Bash,Read,Write,Edit,Glob,Grep")
       if [ -n "$EFFORT" ]; then cmd+=(--effort "$EFFORT"); fi
       ;;
+    gemini)
+      transcript="$dir/transcript.log"
+      cmd=(gemini --model "$MODEL" --approval-mode yolo --skip-trust -p "")
+      ;;
     cmd) cmd=(bash -c "$CMD") ;;
   esac
   if [ "$SANDBOXED" -eq 1 ]; then
@@ -428,10 +490,10 @@ run_trial() { # <task> <trial number>
     bash "$src/tests/test.sh" >"$dir/verifier.log" 2>&1 || verifier_exit=$?
 
   python3 - "$RESULTS" "$WORK/run.json" "$dir" "$transcript" "$BOX/state/probes.count" "$verifier_exit" \
-    "$task" "$trial" "$AGENT" "$MODEL" "$EFFORT" "$limit" <<'PY'
+    "$task" "$trial" "$AGENT" "$ARM" "$MODEL" "$EFFORT" "$limit" <<'PY'
 import json, os, sys
 
-results, run_file, trial_dir, transcript, counter, verifier_exit, task, trial, agent, model, effort, limit = sys.argv[1:]
+results, run_file, trial_dir, transcript, counter, verifier_exit, task, trial, agent, arm, model, effort, limit = sys.argv[1:]
 run = json.load(open(run_file))
 # A non-zero exit of test.sh means the verifier broke, which says nothing about the submission.
 reward = float(open(f"{trial_dir}/verifier/reward.txt").read()) if verifier_exit == "0" else None
@@ -440,6 +502,7 @@ row = {
     "task": task,
     "trial": int(trial),
     "agent": agent,
+    "arm": arm,
     "model": model or None,
     "effort": effort or None,
     "reward": reward,
@@ -466,15 +529,16 @@ for t in "${TASKS[@]}"; do
   mkdir -p "$OUT/$t"
   prompt "$t" >"$OUT/$t/prompt.md"
 done
-python3 - "$OUT" "$AGENT" "$MODEL" "$EFFORT" "$CMD" "$TRIALS" "$(for t in "${TASKS[@]}"; do time_limit "$t"; done | xargs)" "$SANDBOXED" "$TASK_LIST" \
+python3 - "$OUT" "$AGENT" "$ARM" "$MODEL" "$EFFORT" "$CMD" "$TRIALS" "$(for t in "${TASKS[@]}"; do time_limit "$t"; done | xargs)" "$SANDBOXED" "$TASK_LIST" \
   "$AGENT_BIN" "$PROBED_BIN" "$VERIFIER_BIN" <<'PY'
 import datetime, hashlib, json, platform, subprocess, sys
 
-out, agent, model, effort, cmd, trials, limits, sandboxed, tasks, *binaries = sys.argv[1:]
+out, agent, arm, model, effort, cmd, trials, limits, sandboxed, tasks, *binaries = sys.argv[1:]
 sha256 = lambda path: hashlib.sha256(open(path, "rb").read()).hexdigest()
 settings = {
     "started_at": datetime.datetime.now(datetime.timezone.utc).isoformat(timespec="seconds"),
     "agent": agent,
+    "arm": arm,
     "model": model or None,
     "effort": effort or None,
     "cmd": cmd or None,
@@ -490,7 +554,7 @@ if agent == "claude":
 json.dump(settings, open(f"{out}/run.json", "w"), indent=2)
 PY
 
-echo "Pilot: agent=$AGENT model=${MODEL:--} effort=${EFFORT:--} trials=$TRIALS timeout=${TIMEOUT:-from task.toml} sandbox=$SANDBOXED"
+echo "Pilot: agent=$AGENT arm=$ARM model=${MODEL:--} effort=${EFFORT:--} trials=$TRIALS timeout=${TIMEOUT:-from task.toml} sandbox=$SANDBOXED"
 for t in "${TASKS[@]}"; do
   for trial in $(seq "$TRIALS"); do run_trial "$t" "$trial"; done
 done
