@@ -43,6 +43,7 @@ SKIP_BUILD=0
 ALLOW_NON_AMD64=0
 OUT=""
 PROXY_ALLOW_OVERRIDE=""
+CLAUDE_CREDS_FILE=""
 
 usage() {
   sed -n '2,23p' "$0" | sed 's/^# \{0,1\}//'
@@ -64,6 +65,7 @@ Options:
   --skip-build                  Reuse existing local runtime/task/verifier/pilot images
   --allow-non-amd64             Allow running on non-linux/amd64 Docker hosts (not for official data)
   --allow-hosts h1,h2           Override proxy CONNECT allowlist
+  --claude-creds-file FILE      Copy only a Claude OAuth .credentials.json into /home/agent/.claude/
   --out DIR                     Output directory (default: pilot-runs/container-<arm>-<agent>-<ts>)
   -h, --help                    Show this help
 EOF
@@ -88,6 +90,7 @@ while [ $# -gt 0 ]; do
     --skip-build) SKIP_BUILD=1; shift ;;
     --allow-non-amd64) ALLOW_NON_AMD64=1; shift ;;
     --allow-hosts) PROXY_ALLOW_OVERRIDE="$2"; shift 2 ;;
+    --claude-creds-file) CLAUDE_CREDS_FILE="$2"; shift 2 ;;
     --out) OUT="$2"; shift 2 ;;
     -h|--help) usage; exit 0 ;;
     *) die "unknown option: $1" ;;
@@ -99,9 +102,13 @@ case "$AGENT" in
   claude)
     : "${MODEL:=claude-opus-5-6}"
     : "${AGENT_VERSION:=2.1.352}"
-    PROXY_ALLOW="${PROXY_ALLOW_OVERRIDE:-api.anthropic.com,claude.ai,platform.claude.com}"
+    PROXY_ALLOW="${PROXY_ALLOW_OVERRIDE:-api.anthropic.com,claude.ai,platform.claude.com,console.anthropic.com}"
     if [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
-      die "set ANTHROPIC_API_KEY or CLAUDE_CODE_OAUTH_TOKEN before running --agent claude"
+      if [ -z "$CLAUDE_CREDS_FILE" ] && [ -f "$HOME/.claude/.credentials.json" ]; then
+        CLAUDE_CREDS_FILE="$HOME/.claude/.credentials.json"
+      fi
+      [ -n "$CLAUDE_CREDS_FILE" ] && [ -f "$CLAUDE_CREDS_FILE" ] \
+        || die "set ANTHROPIC_API_KEY, CLAUDE_CODE_OAUTH_TOKEN, or --claude-creds-file (none found)"
     fi
     ;;
   gemini)
@@ -403,6 +410,13 @@ PY
   # Copy prompt into /tmp/prompt.md inside the container
   docker cp "$tdir/prompt.md" "$agent_ctr:/tmp/prompt.md"
   docker exec -u root "$agent_ctr" chown agent:agent /tmp/prompt.md
+
+  # If using subscription OAuth credentials file, copy ONLY that single file (zero history/projects/memory)
+  if [ "$AGENT" = "claude" ] && [ -n "$CLAUDE_CREDS_FILE" ] && [ -z "${ANTHROPIC_API_KEY:-}" ] && [ -z "${CLAUDE_CODE_OAUTH_TOKEN:-}" ]; then
+    docker exec -u root "$agent_ctr" install -d -m 0700 -o agent -g agent /home/agent/.claude
+    docker cp "$CLAUDE_CREDS_FILE" "$agent_ctr:/home/agent/.claude/.credentials.json"
+    docker exec -u root "$agent_ctr" bash -c 'chown agent:agent /home/agent/.claude/.credentials.json && chmod 0600 /home/agent/.claude/.credentials.json && printf "{\"hasCompletedOnboarding\":true,\"numStartups\":1}\n" > /home/agent/.claude.json && chown agent:agent /home/agent/.claude.json && chmod 0600 /home/agent/.claude.json'
+  fi
 
   # 4. Run the agent inside the container under hard wall-clock timeout
   local start_ts end_ts elapsed timed_out=0 exit_code=0
