@@ -13,15 +13,17 @@ use std::time::{Duration, Instant};
 pub const DEFAULT_JS_MEM_LIMIT_BYTES: usize = 64 * 1024 * 1024; // 64 MB
 pub const DEFAULT_JS_STACK_LIMIT_BYTES: usize = 1024 * 1024; // 1 MB
 
-/// QuickJS polls its interrupt handler once per this many function calls / loop back-edges.
+/// QuickJS polls its interrupt handler once per this many function calls (including built-ins),
+/// jumps, and conditional branches (taken or not); straight-line arithmetic is not counted.
 pub const JS_OPS_PER_POLL: u64 = 10_000;
 /// Per-tick compute budget, counted in interpreter operations rather than wall time so a bot
 /// times out on exactly the same tick on every machine.
 pub const DEFAULT_JS_TICK_OPS: u64 = 500_000;
 /// Compute budget for module load and for `reset(meta)`.
 pub const DEFAULT_JS_INIT_OPS: u64 = 20_000_000;
-/// Safety net for work the op counter cannot see (e.g. huge native `sort`/`JSON` calls). It is
-/// far above what the op budget allows, so it never decides the outcome of an ordinary bot.
+/// Safety net for work the op counter cannot see (e.g. unrolled straight-line arithmetic or huge
+/// native `sort`/`JSON` calls). It is far above what an ordinary bot needs, so it never decides
+/// the outcome of normal code.
 pub const JS_WALL_BACKSTOP: Duration = Duration::from_secs(2);
 
 const PRELUDE: &str = include_str!("js_prelude.js");

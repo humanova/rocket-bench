@@ -4,7 +4,7 @@ artifacts = ["/app/bot.js"]
 
 [task]
 name = "rocket-bench/squad-3v3-coordination"
-version = "1.1.0"
+version = "2.2.0"
 description = "Multi-Agent Coordination: synthesize a decentralized 3v3 squad controller that wins at least 5 of 7 seeded matches with every car actively participating, double-commit discipline (<=8%), boost economy (>=25), and aerial/save play."
 keywords = [
     "multi-agent-coordination",

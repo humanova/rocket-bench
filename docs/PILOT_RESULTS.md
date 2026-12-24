@@ -5,9 +5,9 @@ show, and the older v1 runs.
 
 | Version | Tasks | Blind result | Cost | Status |
 | :--- | :--- | :---: | ---: | :--- |
-| v2.1 | `sky-courier`, `crossed-wires`, `sky-volley` | **0/3** | $21.05 | Current frontier tier |
+| v2.1 | `sky-courier`, `crossed-wires`, `sky-volley` | **0/3** | $21.05 | Previous spec (frozen as `v2.2.0` with spec fixes; container trials next) |
 | v2.0 | `missing-law`, `waggle-dance`, `sky-courier` | **2/3** | $12.29 | The two it solved are retired |
-| v1.1 | Four warm-up tasks | **4/4** | $5.50 | Current warm-up tier |
+| v1.1 | Four warm-up tasks | **4/4** | $5.50 | Previous spec (frozen as `v2.2.0` with spec fixes) |
 | v1 | First version of the warm-up tasks | 0 to 2 of 4, older models | | Replaced; its defects are listed below |
 
 `sky-courier` has not changed since v2.0. Its single run ($5.98) counts in both rows.
@@ -23,9 +23,9 @@ show, and the older v1 runs.
   listings did show command lines of other programs, in one run including the path of this repository. No graded bot raised a runtime fault.
 - **Raw data.** Transcripts and verifier output are in `pilot-runs/`, which is not under version control.
 
-## v2.1: `claude-opus-5-6`, 0/3
+## v2.1 (previous spec): `claude-opus-5-6`, 0/3
 
-One blind attempt per task on 2026-12-23 (UTC), 3600 s limit.
+One blind attempt per task on 2026-12-23 (UTC), 3600 s limit, prior to the `v2.2.0` spec freeze.
 
 | Task | Result | Details | Visits | Time | Cost | Host compiler |
 | :--- | :---: | :--- | ---: | ---: | ---: | :--- |
@@ -69,12 +69,20 @@ possible flights. Its last visits to rivals 1 and 2 ended 8/10 and 7/10. Towards
 to 142 on 10 cores), and the model cut its search by about 30% to stay inside the time limit. It then missed the bar by one rally
 against rival 0 and by three against rival 2. That is close enough that repeated trials may include passes.
 
-### A gap in the instructions
+### Instruction gaps fixed in v2.2.0
 
-All seven `instruction.md` files give the compute limit as "500,000 interpreter operations (loop iterations + function calls)" per `step`. The
-engine also counts branches: we measured 2 operations for an empty `for` iteration and about 1 more for every `if`, so a loop costs at least twice
-what the text says. The `sky-courier` run and the `crossed-wires` run without a compiler both ran into this. Practice and grading apply the same
-limit, so practice shows the problem, but the text has to be corrected before the formal trials.
+Three specification defects found in the `v2.1` transcripts are now fixed and covered by automated tests in `v2.2.0` (so the `0/3`
+results above are labeled **previous spec** and will be re-run in containers on `v2.2.0`):
+
+- **Operation counting:** `v2.1` `instruction.md` files gave the compute limit as "500,000 interpreter operations (loop iterations +
+  function calls)" per `step`. QuickJS also counts jumps and conditional branches (taken or not) while leaving straight-line arithmetic
+  uncounted (~2 operations per empty `for` iteration and ~1 per `if`), and enforces a 2 s per-step wall-time backstop. Both `sky-courier`
+  and the compiler-free `crossed-wires` run hit this limit.
+- **Omitted 0.1 s minimum boost burn in `sky-courier`:** `crossed-wires` and `sky-volley` stated that boost burns for at least 0.1 s
+  (3 steps) once lit, but `sky-courier` omitted it. The model discovered it ~45 minutes into its 54-minute run ("explains the whole gap"),
+  confounding that `0/1` result.
+- **Container and time limits:** `v2.1` relied on `run-pilot.sh` to state the wall-clock limit, CPU/RAM caps, no-network, and no-compiler
+  rules; in `v2.2.0` all seven `instruction.md` files state them directly and `harbor_tasks.rs` checks them against `task.toml`.
 
 ## v2.0: `claude-opus-5-6`, 2/3
 
@@ -106,7 +114,7 @@ closed loop: unstable contact, decisions in real time, no second chance. So both
 harder in two different ways. In `crossed-wires` the car changes during the flight, without notice, differently every time. In `sky-volley`
 an opponent who has practised for far longer exploits every weak shot.
 
-## v1.1: `claude-opus-5-6`, 4/4
+## v1.1 (previous spec): `claude-opus-5-6`, 4/4
 
 One blind attempt per task on 2026-12-22, 900 s limit.
 
@@ -132,7 +140,7 @@ either one alone.
 **Read this first.** These runs used the v1 task specs and verifier, which have since been replaced.
 There was one attempt per run and task, the harness was not identical across models, and v1 had
 the defects listed below. Treat the numbers as a smoke test of the format, not as a model comparison.
-"Gemini Neon (XHigh)" is the label of an internal preview checkpoint, not a public model ID.
+"Gemini preview (XHigh)" is the label of an early non-public Gemini preview checkpoint tested during v1 development (not a public model ID; excluded from formal model comparisons).
 
 ### Results by task (v1)
 
@@ -145,7 +153,7 @@ Each run had a 900 s limit. "Probes" is the number used out of 12.
 | `claude-opus-5` (max thinking) | pass | 17/20 | 5/5 | 574 s | $1.73 |
 | `claude-opus-5-5` (xhigh), run 1 | **fail** | timed out | | 900 s | not recorded |
 | `claude-opus-5-5` (xhigh), run 2 | pass | 18/20 | 5/5 | 174 s | $0.54 |
-| Gemini Neon (XHigh) | pass | 18/20 | 5/5 | 900 s | not recorded |
+| Gemini preview (XHigh) | pass | 18/20 | 5/5 | 900 s | not recorded |
 
 #### `rule-discovery-lunar-drift` (pass: 3/3 constants and 6/8 drills)
 
@@ -154,7 +162,7 @@ Each run had a 900 s limit. "Probes" is the number used out of 12.
 | `claude-opus-5` | fail | 2/3 | 3/8 | | | 12 | 900 s | not recorded |
 | `claude-opus-5-5`, run 1 | fail | timed out | | | | | 900 s | not recorded |
 | `claude-opus-5-5`, run 2 | fail | 3/3 | 4/8 | 2/2 | 2/2 | 6 | 237 s | $0.79 |
-| Gemini Neon (XHigh) | fail | 3/3 | 5/8 | 2/2 | 2/2 | 10 | 900 s | not recorded |
+| Gemini preview (XHigh) | fail | 3/3 | 5/8 | 2/2 | 2/2 | 10 | 900 s | not recorded |
 
 No model scored either open-net shot (0/6 combined): low gravity carried them over the crossbar. The v1
 instructions did not state the crossbar height.
@@ -166,7 +174,7 @@ instructions did not state the crossbar height.
 | `claude-opus-5` | fail | 3/3 | 6/8 | 6/6 | 0/2 | 10 | 477 s | $1.12 |
 | `claude-opus-5-5`, run 1 | fail | timed out | | | | | 900 s | not recorded |
 | `claude-opus-5-5`, run 2 | fail | 3/3 | 5/8 | 5/6 | 0/2 | 6 | 270 s | $0.89 |
-| Gemini Neon (XHigh) | fail | 3/3 | 3/8 | 3/6 | 0/2 | 6 | 900 s | not recorded |
+| Gemini preview (XHigh) | fail | 3/3 | 3/8 | 3/6 | 0/2 | 6 | 900 s | not recorded |
 
 #### `squad-3v3-coordination` (pass: 2/3 wins, goal difference +2, double commits ≤ 8%, 3 active plays)
 
@@ -175,7 +183,7 @@ instructions did not state the crossbar height.
 | `claude-opus-5` | fail | 3-0-0 | | 2.94% | 0 | 617 s | $1.14 |
 | `claude-opus-5-5`, run 1 | fail | timed out | | | | 900 s | not recorded |
 | `claude-opus-5-5`, run 2 | fail | 1-1-1 | 0 | 2.26% | 4 | 606 s | $0.98 |
-| Gemini Neon (XHigh) | pass | 3-0-0 | +5 | 0.07% | 13 | not recorded | not recorded |
+| Gemini preview (XHigh) | pass | 3-0-0 | +5 | 0.07% | 13 | not recorded | not recorded |
 
 ### The two Opus 5.5 runs (v1)
 
@@ -212,12 +220,12 @@ All of these are fixed in v1.1; see [what changed](../harbor/README.md#what-chan
 
 ### Regrading the saved squad bots on v1.1
 
-We still have the two controllers that run 2 and Gemini Neon wrote for the v1 squad task. Graded on the v1.1
+We still have the two controllers that run 2 and the v1 Gemini preview wrote for the v1 squad task. Graded on the v1.1
 suite (7 matches, participation floors), which they were *not* written for:
 
 | Bot | Result | W-D-L | Goal diff. | Double commits | Saves + aerials |
 | :--- | :---: | :---: | ---: | ---: | ---: |
-| `gemini-neon-xhigh` | pass | 7-0-0 | +13 | 0.15% | 26 |
+| `gemini-preview-xhigh` | pass | 7-0-0 | +13 | 0.15% | 26 |
 | `claude-opus-5-5` | fail | 5-0-2 | +4 (needs +5) | 1.78% | 3 (needs 7) |
 
 ### 3v3 ladder (v1)
@@ -229,7 +237,7 @@ A separate Elo ladder of 12 bots, about 22 matches for each LLM bot. It also pre
 | 1 | `claude-opus-5-5` | 1367 | 18-4-0 | +44 | model, blind |
 | 2 | `native:aerial` | 1322 | 25-9-2 | +26 | hand-written baseline |
 | 3 | `native:striker` | 1281 | 22-12-1 | +12 | hand-written baseline |
-| 4 | `gemini-neon-xhigh` | 1255 | 13-8-1 | +14 | model, blind |
+| 4 | `gemini-preview-xhigh` | 1255 | 13-8-1 | +14 | model, blind |
 | 5 | `js:striker` | 1244 | 22-13-1 | +10 | hand-written baseline |
 | 6 | `pro-flick-enforcer` | 1212 | 17-16-3 | -3 | hand-written, advanced |
 | 7 | `pro-grand-tactician` | 1211 | 18-16-2 | 0 | hand-written, advanced |
@@ -239,5 +247,5 @@ A separate Elo ladder of 12 bots, about 22 matches for each LLM bot. It also pre
 | 11 | `native:chaser` | 1044 | 6-24-4 | -43 | hand-written baseline |
 | 12 | `js:shadow_keeper` | 1036 | 6-27-2 | -35 | hand-written baseline |
 
-Two simple native baselines rank above Gemini Neon and above every `pro-*` bot. The ladder, the gauntlet and the squad task
+Two simple native baselines rank above the v1 Gemini preview bot and above every `pro-*` bot. The ladder, the gauntlet and the squad task
 also disagree with each other: the ladder's top bot fails the squad task. Ladder rank is entertainment, not a benchmark score.

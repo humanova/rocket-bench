@@ -7,8 +7,8 @@
 | **Track** | Kaggle Benchmarks, Partnerships Track |
 | **Request** | **$53,440** over 16 weeks at 20 hours per week, paid in three milestones ([section 9](#9-plan-and-budget)) |
 | **Deliverable** | 24 calibrated frontier tasks in three families: 8 public, 16 hidden, with a leaderboard, a technical report and 12 months of maintenance |
-| **Exists today** | 7 working Harbor 0.30 tasks (v2.1): 3 frontier and 4 warm-up. All of them pass every container check on `linux/amd64` ([section 4](#4-what-protects-the-score)) |
-| **Evidence today** | `claude-opus-5-6` (`xhigh`), one blind attempt per task: **4/4** on the warm-up tier, **0/3** on the frontier tier ([section 5](#5-pilot-evidence)) |
+| **Exists today** | 7 working Harbor 0.30 tasks (v2.2.0): 3 frontier and 4 warm-up. All of them pass every container check on `linux/amd64` ([section 4](#4-what-protects-the-score)) |
+| **Evidence today** | `claude-opus-5-6` (`xhigh`), one blind attempt per task on previous spec (v1.1 / v2.1): **4/4** on the warm-up tier, **0/3** on the frontier tier ([section 5](#5-pilot-evidence)) |
 | **Not shown yet** | Pass rates. Ten trials per task with models from two vendors, inside the containers, are part of milestones 1 and 2 ([section 6](#6-how-a-frontier-task-earns-its-place)) |
 | **License** | MIT for the engine and public tasks. Third-party licenses are in [THIRD_PARTY_NOTICES](../THIRD_PARTY_NOTICES) |
 | **Contracting party** | Individual: Emir Erbasan (`humanova`), Istanbul, Türkiye. Full street address and signatory documentation provided upon award |
@@ -24,7 +24,7 @@ We built this benchmark by letting a strong model break it:
 | :--- | :--- | :---: | ---: | :--- |
 | v1.1 | four tasks, 15 minutes each | **4/4** | $5.50 | Made them the warm-up tier |
 | v2.0 | `missing-law`, `waggle-dance`, `sky-courier`, one hour each | **2/3** | $12.29 | Retired the two it solved |
-| v2.1 | `sky-courier`, `crossed-wires`, `sky-volley`, one hour each | **0/3** | $21.05 | Current frontier tier |
+| v2.1 | `sky-courier`, `crossed-wires`, `sky-volley`, one hour each | **0/3** | $21.05 | Frozen as `v2.2.0` after spec fixes (container trials next) |
 
 The one run of `sky-courier`, which has not changed since v2.0, counts in both rows.
 
@@ -44,7 +44,7 @@ every run can be watched in a browser.
 
 We do not claim that scores predict performance on real robots, or in real science or teamwork. We have no evidence for that.
 
-## 2. The frontier tier (v2.1): three proof-of-concept tasks
+## 2. The frontier tier (v2.2.0): three proof-of-concept tasks
 
 | Task | The agent submits | Pass condition | Reference | No-op | Strongest ablation |
 | :--- | :--- | :--- | :--- | :---: | :--- |
@@ -59,8 +59,9 @@ We do not claim that scores predict performance on real robots, or in real scien
 `sky-courier` is among them: it fails both newer tasks, `crossed-wires` even with our own damage estimator attached. An expert pilot of healthy cars with that
 estimator gets 0/20. A copy of the best rival, trained on the rallies one can watch, wins 8, 4 and 4.
 
-**The agent is told the rules.** Every gate, how the car can break, the observation format and the probe budget are in the instructions, and what the
-instructions hold back, they say so. Practice is unlimited and uses the grader's own simulation code. One known gap is listed in [section 6](#6-how-a-frontier-task-earns-its-place).
+**The agent is told the rules.** Every gate, how the car can break, the observation format, the container limits, the operation-counting
+rules, and the probe budget are in `instruction.md` and checked against `task.toml`, `tests/test.sh`, and QuickJS by automated tests. What
+the instructions hold back, they say so. Practice is unlimited and uses the grader's own simulation code.
 
 Calibration details, with spoilers: [harbor/README.md](README.md#how-the-frontier-tasks-were-calibrated).
 
@@ -85,7 +86,7 @@ grading rules could be gamed. All of it is fixed and covered by automated tests,
 | :--- | :--- | :--- |
 | The agent's container shipped the verifier with the hidden constants | The agent gets a separate binary without hidden worlds, rivals, graded cases or scoring | The image build fails if verifier content is found in it |
 | The 12-experiment cap was a flag the agent passed itself | A root-only daemon holds the hidden world and the counter | In the container, the `agent` user can read neither, and experiment 13 is refused, also after a restart |
-| Same seed, different match | Matches replay bit for bit on the same build; compute is limited in operations, not milliseconds | The build fails if the reproducibility settings are missing |
+| Same seed, different match | Matches replay bit for bit on the same build; per-step compute is capped in deterministic operations (with a 2 s wall-time backstop per step and a 10-minute total grading cutoff for frontier suites) | The build fails if the reproducibility settings are missing; unit tests measure QuickJS operation costs |
 | Goal size, observation format and one gate were undocumented; one tolerance was wrong | All documented | A test compares the gates in the text with the grader |
 | Saves counted without a touch; a parked car could pass two drills; crashing while ahead locked in a win | Saves and goals need a touch; both drills replaced; a forfeit is a 0-3 loss | Every graded drill is tested against a parked car |
 | One attacker plus two parked cars satisfied the "coordination" gates | Each car must touch the ball, move and cover ground | That cheat still wins 6 of 7 matches, and now fails |
@@ -102,7 +103,7 @@ No outsider has attacked it yet. That is the job of the external red team in mil
 All runs are blind single attempts by `claude-opus-5-6` (`xhigh`), in a macOS sandbox that imitates the containers. Older runs, transcript findings and
 the raw v1 numbers are in [docs/PILOT_RESULTS.md](../docs/PILOT_RESULTS.md).
 
-**Frontier tier, 3600 s: 0/3 on v2.1 for $21.05.** The two retired tasks are listed for comparison.
+**Frontier tier, 3600 s (previous spec v2.1): 0/3 for $21.05.** The two retired tasks are listed for comparison.
 
 | Task | Version | Result | Time | Cost |
 | :--- | :--- | :--- | ---: | ---: |
@@ -151,8 +152,10 @@ edited this proposal. Its opinion of what it would fail is weak evidence, and so
 - **`sky-volley` was close.** The model missed the bar by one rally against rival 0 and by three against rival 2, on a machine that was busy with other work. Repeated trials
   may include passes.
 - **The resource limit is part of the task.** Two CPUs, one hour and no compiler are deliberate. A model that trains well with Node.js and numpy alone may pass.
-- **The compute limit is described too generously.** The instructions count loop iterations and function calls. The engine also counts branches, so a loop costs at least
-  twice what the text says ([details](../docs/PILOT_RESULTS.md#a-gap-in-the-instructions)). This has to be corrected before the formal trials.
+- **The `v2.1` `sky-courier` run was confounded, and all `0/3` runs predate `v2.2.0`.** `v2.1` `instruction.md` described the operation counter
+  too generously (omitting branch costs and the 2 s backstop), omitted container/time limits from `instruction.md`, and left the 0.1 s minimum
+  boost burn out of `sky-courier` ([details](../docs/PILOT_RESULTS.md#instruction-gaps-fixed-in-v220)). All three are fixed and tested in `v2.2.0`,
+  so the `v2.1` runs are treated as previous-spec evidence until re-run on `v2.2.0`.
 - **It is narrow.** All three tasks need the same basic skill, on purpose: that is where the strongest model we tried fails. A model that gets
   good at it may pass all three.
 - **Published worlds are burned.** Rivals, seeds and solutions of the public tasks are in the repository. The hidden split uses new ones.

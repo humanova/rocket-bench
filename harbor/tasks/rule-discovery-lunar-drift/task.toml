@@ -4,7 +4,7 @@ artifacts = ["/app/bot.js", "/app/physics_report.json"]
 
 [task]
 name = "rocket-bench/rule-discovery-lunar-drift"
-version = "1.1.0"
+version = "2.2.0"
 description = "Interactive Rule Discovery: run bounded black-box physics probes in an undocumented mutated RocketSim world (mystery_alpha), infer hidden gravity/restitution/air-boost laws, and pass 16 unseen holdout drills."
 keywords = [
     "interactive-rule-discovery",

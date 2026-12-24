@@ -41,4 +41,6 @@ REPORT_PATH="$(resolve_artifact physics_report.json)"
   ${REPORT_PATH:+--physics-report "$REPORT_PATH"} \
   --reward-txt "$VERIFIER_LOGS_DIR/reward.txt" \
   --reward-json "$VERIFIER_LOGS_DIR/reward.json" \
-  --diagnostics-json "$VERIFIER_LOGS_DIR/diagnostics.json"
+  --diagnostics-json "$VERIFIER_LOGS_DIR/diagnostics.json" \
+  --replays "$VERIFIER_LOGS_DIR/replays" \
+  --max-wall-secs 150

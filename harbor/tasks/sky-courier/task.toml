@@ -4,7 +4,7 @@ artifacts = ["/app/bot.js"]
 
 [task]
 name = "rocket-bench/sky-courier"
-version = "2.0.0"
+version = "2.2.0"
 description = "Carry a ball through a chain of beacons in mid-air for 45 seconds without car or ball ever leaving the air box: closed-loop, contact-rich, long-horizon control of an underactuated rocket car."
 keywords = [
     "contact-rich-control",

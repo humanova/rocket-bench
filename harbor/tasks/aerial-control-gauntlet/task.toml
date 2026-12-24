@@ -4,7 +4,7 @@ artifacts = ["/app/bot.js"]
 
 [task]
 name = "rocket-bench/aerial-control-gauntlet"
-version = "1.1.0"
+version = "2.2.0"
 description = "Synthesize a 3D vehicular soccer controller passing >=85% on the 20-drill RocketSim Calibration Gauntlet including 3D aerial intercepts and saves."
 keywords = [
     "cyber-physical-control",

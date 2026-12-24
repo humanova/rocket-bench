@@ -4,7 +4,7 @@ Seven [Harbor](https://harborframework.com) 0.30 tasks (`schema_version = "1.4"`
 score 1.0, and a submission that does nothing must score 0.0. This page covers what is graded, who can see what, how to
 verify and run the tasks, and how they were calibrated. For what models have scored, see [pilot results](../docs/PILOT_RESULTS.md).
 
-**Frontier tier (v2.1)**, 3600 s:
+**Frontier tier (v2.2.0)**, 3600 s:
 
 | Task | Submission | Pass condition | Reference solution |
 | :--- | :--- | :--- | :--- |
@@ -12,7 +12,7 @@ verify and run the tasks, and how they were calibrated. For what models have sco
 | [`crossed-wires`](tasks/crossed-wires/) | `bot.js` | 17/20 flights of 45 s with at least 8 beacons, in a car that keeps breaking | 19/20, 13.5 beacons on average |
 | [`sky-volley`](tasks/sky-volley/) | `bot.js` | 12/20 rallies against each of three hidden rivals | 19, 18 and 18 of 20; 3 of 12 visits |
 
-**Warm-up tier (v1.1)**, 900 s:
+**Warm-up tier (v2.2.0)**, 900 s:
 
 | Task | Submission | Pass condition | Reference solution |
 | :--- | :--- | :--- | :--- |
@@ -21,8 +21,9 @@ verify and run the tasks, and how they were calibrated. For what models have sco
 | [`rule-discovery-crosswind`](tasks/rule-discovery-crosswind/) | `bot.js`, `physics_report.json` | same | 16/16, 5 of 12 probes |
 | [`squad-3v3-coordination`](tasks/squad-3v3-coordination/) | `bot.js` | 5/7 wins, goal difference +5, coordination and per-car participation gates | 7-0-0, +12 |
 
-Every gate and tolerance is stated in the task's `instruction.md`; a test fails if the text and `suite.json` disagree. The description of
-the compute limit is not covered by that test and is [too generous](../docs/PILOT_RESULTS.md#a-gap-in-the-instructions).
+Every gate, tolerance, container limit, and per-step operation-counting rule is stated in the task's `instruction.md`;
+`harbor_tasks.rs` fails if the text disagrees with `suite.json`, `task.toml`, `tests/test.sh`, or QuickJS's measured
+operation costs.
 
 ## Who can see what
 
@@ -138,8 +139,9 @@ The reference is a small neural network trained with reinforcement learning (PPO
 | Thrust-vector feedback, 22 gains tuned over 1,440 evaluations | 0.02 | 0 / 60 |
 
 Free flight is easy to model exactly; contact is not, and a policy that is good at an approximate contact falls off the real one. On two
-cores `courier` delivers roughly 8 million simulation steps per hour, when the bot costs nothing. Our own trainer, which needs no such detour,
-reached a median of 6 beacons after 5 million steps and 11 after 14 million.
+cores `courier` delivers roughly 8 million simulation steps per hour, when the bot costs nothing. Our own from-scratch trainer, which needs
+no such detour, reached a greedy median of 6 beacons at 8.6 million steps, 11 at 17.2 million, and cleared the task bar (10th percentile at
+least 10 beacons) at 21.5 million steps.
 
 We do not claim that no other approach works, and one has. In `crossed-wires`, `claude-opus-5-6` with a C++ compiler fitted the contact from traces
 closely enough that a network trained in its own simulator passed on the real engine
@@ -220,6 +222,19 @@ balls (58/60 against 21/60).
 
 Results repeat exactly on one build. Different CPU architectures use different math libraries and may diverge slightly; the margins
 above are meant to absorb that. All seven references pass on arm64 macOS and on linux/amd64.
+
+## What changed in v2.2.0
+
+- **Frozen task specs:** all seven `instruction.md` files now state the container time limit, CPU/RAM limits, no-network and
+  no-compiler rules, timeout grading behavior, grading wall-clock cutoff, the 0.1 s minimum boost burn (added to `sky-courier`
+  and the four warm-up tasks), and QuickJS's actual operation-counting behavior (calls, jumps, conditional branches, free
+  straight-line arithmetic, and the 2 s per-step wall-time backstop).
+- **Automated spec checks:** `harbor_tasks.rs` verifies `instruction.md` limits against `task.toml` and `tests/test.sh`, and
+  measures QuickJS operation costs directly.
+- **Replays saved by default:** all seven `tests/test.sh` scripts pass `--replays "$VERIFIER_LOGS_DIR/replays"` (saving every
+  graded replay for the frontier tasks).
+- **Metadata cleanup:** fixed `sky-volley/task.toml` `rfb_track` (`Adversarial Games & Physical Control`) and bumped all task
+  and dataset versions to `2.2.0`. Prior `0/3` frontier (`v2.1`) and `4/4` warm-up (`v1.1`) pilots are labeled as previous spec.
 
 ## What changed in v2.1
 

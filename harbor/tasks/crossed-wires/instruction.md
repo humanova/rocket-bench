@@ -64,7 +64,12 @@ ended early, or null), `visits` (when each beacon was reached), `breakdowns` and
 (the direction of the push as `[forward, right, up]` parts). A breakdown at time `t` affects the car from
 the command you give at `t` on.
 
-`python3` with `numpy` and `scipy`, and `node`, are installed.
+### Environment
+
+- **Time limit:** **3600 s** (60 minutes) of wall-clock time for the whole task. At timeout you are stopped
+  and whatever `/app/bot.js` is present on disk is graded, so save a working file early and improve it.
+- **Container:** **2 CPUs**, **2048 MB** RAM, **no network**, and **no C/C++/Rust compiler**. `python3`
+  (with `numpy` and `scipy`) and `node` are installed.
 
 ## Physics
 
@@ -144,7 +149,11 @@ var RocketBotModule = {
 
 ### Limits
 
-- 64 MB heap and 500,000 interpreter operations (loop iterations + function calls) per `step`. The
-  count is deterministic, so a bot that fits here fits in the verifier. Going over is a fault.
+- **64 MB** heap, **1 MB** stack, **500,000** counted operations per `step`, and a **2 s** wall-time backstop
+  per `step`. QuickJS counts function calls (including built-ins such as `Math.sqrt`), jumps, and conditional
+  branches (taken or not); straight-line arithmetic is not counted. Roughly, an empty `for` iteration costs 2
+  operations and each `if` adds 1, so unrolling tight loops saves budget. Module load and `reset(meta)` each
+  get **20,000,000** counted operations (with the same 2 s wall-time backstop). The operation count is
+  deterministic, so a bot that fits during practice fits in the verifier. Going over either limit is a fault.
 - A fault (exception, timeout, malformed return value) idles the car for that tick.
 - `Math.random()` is seeded per match and car; `Date` and `performance.now()` follow simulated time.

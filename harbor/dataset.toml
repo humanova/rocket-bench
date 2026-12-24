@@ -4,7 +4,7 @@
 
 [dataset]
 name = "rocket-bench/cyber-physical-suite"
-version = "2.1.0"
+version = "2.2.0"
 description = "Agents build the brain, a deterministic 120 Hz physics engine (RocketSim) is the judge. Three frontier tasks about one skill, juggling a ball in mid-air (alone, in a car that keeps breaking down, and against a trained rival), and four warm-up tasks."
 keywords = [
     "contact-rich-control",

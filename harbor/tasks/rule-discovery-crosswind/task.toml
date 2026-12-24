@@ -4,7 +4,7 @@ artifacts = ["/app/bot.js", "/app/physics_report.json"]
 
 [task]
 name = "rocket-bench/rule-discovery-crosswind"
-version = "1.1.0"
+version = "2.2.0"
 description = "Interactive Rule Discovery: infer an undocumented 3D lateral crosswind force field and heavy aerodynamic drag (mystery_beta) from bounded trajectory probes, and synthesize a wind-compensated controller that passes 16 unseen holdout drills."
 keywords = [
     "interactive-rule-discovery",

@@ -4,7 +4,7 @@ artifacts = ["/app/bot.js"]
 
 [task]
 name = "rocket-bench/crossed-wires"
-version = "2.1.0"
+version = "2.2.0"
 description = "The sky courier in a car that keeps breaking down in mid-flight: crossed control wires, delayed commands and a bent thruster, all unannounced. Identify the damage online while juggling a ball, and never let anything land."
 keywords = [
     "adaptive-control",

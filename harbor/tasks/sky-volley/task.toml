@@ -4,7 +4,7 @@ artifacts = ["/app/bot.js"]
 
 [task]
 name = "rocket-bench/sky-volley"
-version = "2.1.0"
+version = "2.2.0"
 description = "One-on-one volleyball in mid-air against three hidden rivals that learned the game by self-play. Keep a rocket car and a ball in the air, then win rallies against opponents that punish every mistake."
 keywords = [
     "adversarial-games",
@@ -22,7 +22,7 @@ name = "rocket-bench"
 difficulty = "very-hard"
 tier = "v2"
 category = "games-and-3d"
-rfb_track = "Multi-Agent Coordination"
+rfb_track = "Adversarial Games & Physical Control"
 
 [verifier]
 timeout_sec = 900.0

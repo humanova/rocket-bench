@@ -170,6 +170,10 @@ check_task() { # <task>
     bash "$task/solution/solve.sh"
   expect_reward 1.0000 "$t" "$state/oracle" "oracle"
   grep -E "EvalSuite|MATCHES" "$LAST_LOGS.log" || true
+  if grep -q '^tier = "v2"' "$task/task.toml"; then
+    n_replays="$(find "$LAST_LOGS/replays" -maxdepth 1 -name '*.rsim.gz' 2>/dev/null | wc -l | tr -d ' ')"
+    record "$([ "$n_replays" -gt 0 ] && echo 1 || echo 0)" "$t: oracle writes $n_replays replay(s)"
+  fi
 
   mkdir -p "$state/nop" "$state/broken" "$state/noexport" "$state/empty"
   echo "globalThis.step = () => ({ controls: $NOP_CONTROLS });" >"$state/nop/bot.js"

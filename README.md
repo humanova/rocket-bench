@@ -16,13 +16,15 @@
 A model gets a simulator, a time limit and a task, and submits a program. The program is graded by playing: no human or model judges the
 result, and grading needs only CPUs.
 
-| Tier | Tasks | Time per task | `claude-opus-5-6` (xhigh), one blind attempt per task |
+| Tier | Tasks | Time per task | `claude-opus-5-6` (xhigh), one blind attempt per task (previous spec: v2.1 / v1.1) |
 | :--- | :--- | :--- | :--- |
-| **Frontier (v2.1)** | 3 | 1 hour | **0 of 3** |
-| **Warm-up (v1.1)** | 4 | 15 minutes | **4 of 4**, for $5.50 |
+| **Frontier (v2.2.0)** | 3 | 1 hour | **0 of 3** *(on v2.1)* |
+| **Warm-up (v2.2.0)** | 4 | 15 minutes | **4 of 4**, for $5.50 *(on v1.1)* |
 
-These are single attempts, a first look and not a pass rate. [Results so far](#results-so-far) has the details, including one frontier task that the same
-model did solve when it could use a C++ compiler.
+These are single attempts on the previous spec, a first look and not a pass rate (`v2.2.0` adds container limits,
+accurate operation-counting rules, `sky-courier`'s 0.1 s minimum boost burn, and replay saving to the task specs).
+[Results so far](#results-so-far) has the details, including one frontier task that the same model did solve when it
+could use a C++ compiler.
 
 ## The tasks
 
@@ -109,8 +111,8 @@ a task is solvable, not that it is solvable in an hour.
 
 ## How grading stays honest
 
-- **Repeatable.** The same code and seed replay the same match bit for bit on the same build. Compute limits
-  are counted in operations, not milliseconds.
+- **Repeatable.** The same code and seed replay the same match bit for bit on the same build. Per-step compute limits
+  are counted in deterministic operations (with a 2 s wall-time backstop per step and a suite wall-clock grading cutoff).
 - **Separated.** The agent's tool has no hidden physics, rivals or grader in it. A separate root-only process
   serves the hidden world and counts the experiments.
 - **Controlled.** Every frontier task ships with [ablations](harbor/ablations/), twenty in all: plausible submissions that lack something the
@@ -132,7 +134,7 @@ cargo build --release
 # Try a bot the way an agent would: practice drills, your own physics, a 3v3 match
 ./target/release/rocket-bench-agent simulate --practice all --bot bots/pro-air-striker/dist/bot.js
 ./target/release/rocket-bench-agent simulate --practice all --bot bots/pro-air-striker/dist/bot.js --gravity-z -240
-./target/release/rocket-bench-agent match --blue bots/gemini-neon-xhigh/dist/bot.js --orange bots/claude-opus-5-5/dist/bot.js
+./target/release/rocket-bench-agent match --blue bots/gemini-preview-xhigh/dist/bot.js --orange bots/claude-opus-5-5/dist/bot.js
 
 # The practice commands of the frontier tasks
 ./target/release/rocket-bench-agent courier --bot harbor/tasks/sky-courier/solution/courier.js --seeds 1-5
@@ -140,7 +142,7 @@ cargo build --release
 ./target/release/rocket-bench-agent volley --bot harbor/tasks/sky-volley/solution/player.js --seeds 1-5   # against itself
 
 # Host tools: the graded gauntlet and the ladder
-./target/release/rocket-bench gauntlet --bot bots/gemini-neon-xhigh/manifest.json
+./target/release/rocket-bench gauntlet --bot bots/gemini-preview-xhigh/manifest.json
 ./target/release/rocket-bench calibrate --bot bots/my-bot/manifest.json
 ```
 
