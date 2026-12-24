@@ -192,13 +192,38 @@ if (fs.existsSync(REPLAYS_DIR)) {
       return bFlag - aFlag || b.mtime - a.mtime;
     });
 
-  // Clean stale copies in web/public/replays
+  // Clean stale non-frontier copies in web/public/replays (preserve curated frontier_*.rsim.gz)
   for (const old of fs.readdirSync(PUB_REPLAYS_DIR)) {
-    if (old.endsWith(".rsim.gz")) fs.unlinkSync(path.join(PUB_REPLAYS_DIR, old));
+    if (old.endsWith(".rsim.gz") && !old.startsWith("frontier_")) {
+      fs.unlinkSync(path.join(PUB_REPLAYS_DIR, old));
+    }
   }
 
+  // Keep curated frontier showcase replays at the top of replays.json
+  for (const f of fs.readdirSync(PUB_REPLAYS_DIR).filter((x) => x.startsWith("frontier_") && x.endsWith(".rsim.gz")).sort()) {
+    try {
+      const full = path.join(PUB_REPLAYS_DIR, f);
+      const rep = JSON.parse(zlib.gunzipSync(fs.readFileSync(full)).toString("utf8"));
+      replaySummaries.push({
+        match_id: rep.header.match_id,
+        created_at: rep.header.created_at,
+        blue_bot: rep.header.blue_bot,
+        orange_bot: rep.header.orange_bot,
+        score_blue: rep.header.final_score_blue,
+        score_orange: rep.header.final_score_orange,
+        winner: rep.header.winner,
+        duration_secs: rep.header.duration_secs,
+        file_name: f,
+        size_bytes: fs.statSync(full).size,
+      });
+    } catch {
+      // skip corrupt
+    }
+  }
+  const frontierCount = replaySummaries.length;
+
   for (const item of files) {
-    if (replaySummaries.length >= 12) break;
+    if (replaySummaries.length >= frontierCount + 12) break;
     try {
       const raw = zlib.gunzipSync(fs.readFileSync(item.full));
       const rep = JSON.parse(raw.toString("utf8"));

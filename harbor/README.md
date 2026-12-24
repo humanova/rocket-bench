@@ -67,7 +67,7 @@ restart), and that all of these fail:
 [`harbor-ci.yml`](../.github/workflows/harbor-ci.yml) repeats this on linux/amd64 and adds what needs containers: it builds every image,
 checks that the `agent` user can read neither the hidden world nor the counter, and grades oracle and nop with `harbor run`.
 
-All seven tasks pass both (December 2026, commit `505bf93`, CI run `51461437121`):
+All seven tasks pass both (December 2026, tag `v2.2.0` / commit `1b18b0a`, CI run `51521961719`):
 
 | Check | Where | Result |
 | :--- | :--- | :--- |
@@ -88,9 +88,31 @@ done
 ```
 
 The base image build itself fails if an agent-side binary contains verifier strings or the compiler did not pick up the
-reproducibility settings. To publish, push the runtime image and replace `rocket-bench/runtime:2.0.0` in the task Dockerfiles with its digest.
+reproducibility settings. [`.github/workflows/publish-runtime.yml`](../.github/workflows/publish-runtime.yml) builds and pushes
+`ghcr.io/humanova/rocket-bench-runtime:<tag>` on `linux/amd64` and prints its immutable `@sha256` digest so task Dockerfiles can pin it.
 
 ## Run a pilot
+
+**In real Linux/amd64 containers (recommended for formal results):**
+
+```bash
+# 6-minute smoke test
+harbor/run-container-pilot.sh --arm hinted --tasks sky-courier --smoke
+
+# Solvability controls (hinted without compiler, and blind with g++)
+harbor/run-container-pilot.sh --arm hinted --tier v2 --trials 1 --parallel 3
+harbor/run-container-pilot.sh --arm compiler --tier v2 --trials 1 --parallel 3
+
+# Blind multi-trial runs
+harbor/run-container-pilot.sh --arm blind --agent claude --model claude-opus-5-6 --effort xhigh --tier v2 --trials 3 --parallel 3
+```
+
+[`run-container-pilot.sh`](run-container-pilot.sh) layers a pinned CLI onto each unmodified `v2.2.0` task image
+([`Dockerfile.pilot`](docker/Dockerfile.pilot)), asserts compiler absence (or `g++` for `--arm compiler`), puts the agent on an
+`--internal` Docker network behind a logging HTTPS CONNECT allowlist proxy ([`pilot-proxy.py`](docker/pilot-proxy.py)) permitting only
+the chosen vendor's inference API, enforces `task.toml` CPU/RAM cgroups, and grades in the separate verifier container with `--replays`.
+
+**Without Docker (macOS sandbox, for quick local checks):**
 
 ```bash
 harbor/run-pilot.sh --agent oracle --trials 1                      # check the harness: 7/7

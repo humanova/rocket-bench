@@ -5,6 +5,7 @@
 **AI models write the code that flies and drives cars in a 3D soccer simulator. The simulator decides whether it works.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![CI: Harbor](https://github.com/humanova/rocket-bench/actions/workflows/harbor-ci.yml/badge.svg)](https://github.com/humanova/rocket-bench/actions/workflows/harbor-ci.yml)
 [![Tasks: Harbor](https://img.shields.io/badge/Tasks-Harbor%200.30-111827.svg)](harbor/)
 
 <img src="docs/media/hero-llm-3v3.gif" alt="A 3v3 match between two model-written bots, with each car's current role shown as a label" width="840" />

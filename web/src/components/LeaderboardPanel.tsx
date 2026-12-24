@@ -63,7 +63,10 @@ export const LeaderboardPanel: React.FC<LeaderboardPanelProps> = ({
       // Prefer static exported source file so 100% client-side / static deploys work without a server
       if (catalogEntry?.source_url) {
         try {
-          const res = await fetch(catalogEntry.source_url);
+          const srcUrl = catalogEntry.source_url.startsWith("http")
+            ? catalogEntry.source_url
+            : `${import.meta.env.BASE_URL}${catalogEntry.source_url.replace(/^\/+/, "")}`;
+          const res = await fetch(srcUrl);
           if (res.ok) {
             const text = await res.text();
             if (!cancelled) {

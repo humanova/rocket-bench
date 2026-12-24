@@ -1,0 +1,64 @@
+# Build and publish the reproducible linux/amd64 runtime file-carrier image to GHCR.
+# Enforces the same car-order reproducibility shim and verifier-string leak gates as Dockerfile.base,
+# then records the immutable image digest in the job summary so task Dockerfiles can pin by @sha256.
+name: publish-runtime
+
+on:
+  push:
+    tags:
+      - "v*.*.*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Image tag (e.g. 2.2.0)"
+        required: true
+        default: "2.2.0"
+
+permissions:
+  contents: read
+  packages: write
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Determine tag and image name
+        id: meta
+        run: |
+          owner="$(echo "${GITHUB_REPOSITORY_OWNER}" | tr '[:upper:]' '[:lower:]')"
+          tag="${{ github.event.inputs.tag }}"
+          if [ -z "$tag" ]; then
+            tag="${GITHUB_REF_NAME#v}"
+          fi
+          echo "image=ghcr.io/${owner}/rocket-bench-runtime" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+
+      - name: Build and push linux/amd64 runtime image
+        run: |
+          test "$(docker version --format '{{.Server.Os}}/{{.Server.Arch}}')" = linux/amd64
+          img="${{ steps.meta.outputs.image }}"
+          tag="${{ steps.meta.outputs.tag }}"
+          docker build --platform linux/amd64 \
+            -f harbor/docker/Dockerfile.base \
+            -t "${img}:${tag}" \
+            -t "${img}:latest" \
+            .
+          docker push "${img}:${tag}"
+          docker push "${img}:latest"
+          digest="$(docker inspect --format='{{index .RepoDigests 0}}' "${img}:${tag}")"
+          echo "Published digest: ${digest}"
+          {
+            echo "### Published runtime image"
+            echo ""
+            echo "\`${digest}\`"
+          } >> "$GITHUB_STEP_SUMMARY"

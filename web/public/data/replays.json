@@ -1,5 +1,77 @@
 [
   {
+    "match_id": "4fb79120-dfb1-d0e0-5f44-b0b5e9c7a2b7",
+    "created_at": "2026-12-24T09:11:38.252704+00:00",
+    "blue_bot": "sky-courier (ref)",
+    "orange_bot": "beacons",
+    "score_blue": 20,
+    "score_orange": 0,
+    "winner": "blue",
+    "duration_secs": 45.000004,
+    "file_name": "frontier_sky_courier_ref_win.rsim.gz",
+    "size_bytes": 186311
+  },
+  {
+    "match_id": "aaf7283f-992a-4027-3546-45f26dabe9ca",
+    "created_at": "2026-12-24T09:11:54.733707+00:00",
+    "blue_bot": "sky-courier (opus-5-6 v2.1)",
+    "orange_bot": "fail (<10)",
+    "score_blue": 9,
+    "score_orange": 0,
+    "winner": "orange",
+    "duration_secs": 45.000004,
+    "file_name": "frontier_sky_courier_opus56_v21_fail.rsim.gz",
+    "size_bytes": 194866
+  },
+  {
+    "match_id": "c840791b-25b4-3e64-fc59-8a3f9f69074d",
+    "created_at": "2026-12-24T09:12:01.299529+00:00",
+    "blue_bot": "crossed-wires (ref)",
+    "orange_bot": "beacons",
+    "score_blue": 16,
+    "score_orange": 0,
+    "winner": "blue",
+    "duration_secs": 45.000004,
+    "file_name": "frontier_crossed_wires_ref_win.rsim.gz",
+    "size_bytes": 186012
+  },
+  {
+    "match_id": "a0444360-3eb3-de75-bae2-ccf16e775ac6",
+    "created_at": "2026-12-24T09:12:12.584931+00:00",
+    "blue_bot": "crossed-wires (opus-5-6 v2.1)",
+    "orange_bot": "fail (<8)",
+    "score_blue": 2,
+    "score_orange": 0,
+    "winner": "orange",
+    "duration_secs": 15.966667,
+    "file_name": "frontier_crossed_wires_opus56_v21_fail.rsim.gz",
+    "size_bytes": 71086
+  },
+  {
+    "match_id": "1f6e90fd-c30a-3dc3-4fdc-39e561b155a0",
+    "created_at": "2026-12-24T09:12:17.241261+00:00",
+    "blue_bot": "sky-volley (ref)",
+    "orange_bot": "rival-2 (500M)",
+    "score_blue": 1,
+    "score_orange": 0,
+    "winner": "blue",
+    "duration_secs": 8.3,
+    "file_name": "frontier_sky_volley_ref_win.rsim.gz",
+    "size_bytes": 59338
+  },
+  {
+    "match_id": "3876bfda-f35e-c1b5-5bd5-481368a8f6a7",
+    "created_at": "2026-12-24T09:12:30.685929+00:00",
+    "blue_bot": "sky-volley (opus-5-6 v2.1)",
+    "orange_bot": "rival-2 (500M)",
+    "score_blue": 0,
+    "score_orange": 1,
+    "winner": "orange",
+    "duration_secs": 10.000001,
+    "file_name": "frontier_sky_volley_opus56_v21_fail.rsim.gz",
+    "size_bytes": 75719
+  },
+  {
     "match_id": "72e5e8eb-dc7c-4988-98de-bb156ea0f0f0",
     "created_at": "2026-12-21T19:10:44.089100+00:00",
     "blue_bot": "js:shadow_keeper",

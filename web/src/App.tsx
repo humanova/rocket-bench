@@ -480,8 +480,11 @@ export const App: React.FC = () => {
   }, [planMode, showPhysicsMesh, showMainMenu]);
 
   // Load static benchmark catalog, leaderboard, and replay archive in parallel (zero waterfall!)
+  const assetUrl = (p: string) =>
+    p.startsWith("http") ? p : `${import.meta.env.BASE_URL}${p.replace(/^\/+/, "")}`;
+
   const loadStaticData = useCallback(() => {
-    const catalogPromise = fetch("/bots/catalog.json")
+    const catalogPromise = fetch(assetUrl("/bots/catalog.json"))
       .then((res) => (res.ok ? (res.json() as Promise<BotCatalogItem[]>) : []))
       .then((loaded) => {
         setCatalog(loaded);
@@ -489,7 +492,7 @@ export const App: React.FC = () => {
       })
       .catch(() => [] as BotCatalogItem[]);
 
-    void fetch("/data/leaderboard.json")
+    void fetch(assetUrl("/data/leaderboard.json"))
       .then((res) => (res.ok ? res : fetch("/api/leaderboard")))
       .then((res) => (res.ok ? (res.json() as Promise<LeaderboardEntry[]>) : null))
       .then((data) => {
@@ -497,7 +500,7 @@ export const App: React.FC = () => {
       })
       .catch(() => {});
 
-    void fetch("/data/replays.json")
+    void fetch(assetUrl("/data/replays.json"))
       .then((res) => (res.ok ? res : fetch("/api/replays")))
       .then((res) => (res.ok ? (res.json() as Promise<ReplaySummary[]>) : null))
       .then((data) => {
@@ -623,9 +626,11 @@ export const App: React.FC = () => {
 
     void loadStaticData().then((cat) => {
       if (disposed) return;
+      const baseOrigin = new URL(import.meta.env.BASE_URL, window.location.origin)
+        .href.replace(/\/$/, "");
       worker.postMessage({
         cmd: "init",
-        origin: window.location.origin,
+        origin: baseOrigin,
         catalog: cat.map((c) => ({
           bot_id: c.bot_id,
           bundle_url: c.bundle_url,
@@ -804,7 +809,7 @@ export const App: React.FC = () => {
   const loadReplayFromStaticOrServer = useCallback(
     async (fileName: string, startFrameIdx = 0) => {
       try {
-        let res = await fetch(`/replays/${encodeURIComponent(fileName)}`);
+        let res = await fetch(assetUrl(`/replays/${encodeURIComponent(fileName)}`));
         if (res.ok) {
           const buf = await res.arrayBuffer();
           loadReplay(await parseReplayBytes(buf), startFrameIdx);

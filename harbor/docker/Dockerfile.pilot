@@ -1,0 +1,76 @@
+# Thin pilot layer built on top of an unmodified v2.2.0 task environment image.
+# Pre-bakes a pinned agent CLI so runtime trials work inside a zero-internet (--internal)
+# container with only an inference allowlist proxy, and enforces compiler absence (or g++
+# presence for the compiler control arm) at image build time.
+#
+# Built by harbor/run-container-pilot.sh; never modifies task images or verifier images.
+
+ARG BASE_IMAGE=rocket-bench/task-sky-courier:v2.2.0
+FROM ${BASE_IMAGE}
+
+ARG AGENT_CLI=claude
+ARG AGENT_VERSION=2.1.352
+ARG NODE_MAJOR=22
+ARG ARM=blind
+
+USER root
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install the pinned agent CLI without pulling in any C/C++/Rust compiler.
+# Using a standalone Node binary tarball avoids Ubuntu's `npm` metapackage pulling in `g++`/node-gyp.
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends curl xz-utils; \
+    case "${AGENT_CLI}" in \
+      claude) \
+        curl -fsSL https://claude.ai/install.sh -o /tmp/install-claude.sh; \
+        HOME=/opt/claude-home bash /tmp/install-claude.sh "${AGENT_VERSION}"; \
+        rm -f /tmp/install-claude.sh; \
+        CLAUDE_BIN="$(readlink -f /opt/claude-home/.local/bin/claude)"; \
+        install -m 0755 "${CLAUDE_BIN}" /usr/local/bin/claude; \
+        rm -rf /opt/claude-home; \
+        ;; \
+      gemini|codex) \
+        ARCH="$(dpkg --print-architecture)"; \
+        case "${ARCH}" in amd64) NARCH="x64" ;; arm64) NARCH="arm64" ;; *) echo "unsupported arch ${ARCH}" >&2; exit 1 ;; esac; \
+        NODE_VER="$(curl -fsSL https://nodejs.org/dist/latest-v${NODE_MAJOR}.x/SHASUMS256.txt | awk '/linux-'"${NARCH}"'\.tar\.xz$/ { sub(/^node-/, "", $2); sub(/-linux-.*$/, "", $2); print $2; exit }')"; \
+        curl -fsSL "https://nodejs.org/dist/${NODE_VER}/node-${NODE_VER}-linux-${NARCH}.tar.xz" | tar -xJf - -C /opt; \
+        ln -sf "/opt/node-${NODE_VER}-linux-${NARCH}/bin/node" /usr/local/bin/node; \
+        ln -sf "/opt/node-${NODE_VER}-linux-${NARCH}/bin/npm" /usr/local/bin/npm; \
+        ln -sf "/opt/node-${NODE_VER}-linux-${NARCH}/bin/npx" /usr/local/bin/npx; \
+        if [ "${AGENT_CLI}" = "gemini" ]; then \
+          PKG="@google/gemini-cli"; \
+        else \
+          PKG="@openai/codex"; \
+        fi; \
+        if [ -n "${AGENT_VERSION}" ] && [ "${AGENT_VERSION}" != "latest" ]; then \
+          npm install -g --no-audit --no-fund "${PKG}@${AGENT_VERSION}"; \
+        else \
+          npm install -g --no-audit --no-fund "${PKG}"; \
+        fi; \
+        ln -sf "/opt/node-${NODE_VER}-linux-${NARCH}/bin/${AGENT_CLI}" "/usr/local/bin/${AGENT_CLI}"; \
+        ;; \
+      *) \
+        echo "Unsupported AGENT_CLI=${AGENT_CLI}" >&2; exit 1; \
+        ;; \
+    esac; \
+    apt-get purge -y --auto-remove curl xz-utils; \
+    if [ "${ARM}" = "compiler" ]; then \
+      apt-get install -y --no-install-recommends g++; \
+      command -v g++; \
+    else \
+      for c in gcc g++ cc c++ clang clang++ rustc cargo go zig nasm; do \
+        if command -v "$c" >/dev/null 2>&1 || [ -x "/usr/bin/$c" ]; then \
+          echo "FAIL: forbidden compiler '$c' found in ${ARM} pilot image" >&2; \
+          exit 1; \
+        fi; \
+      done; \
+    fi; \
+    rm -rf /var/lib/apt/lists/*
+
+# Sanity-check that the unprivileged `agent` user can invoke the CLI cleanly.
+RUN su -s /bin/bash agent -c "${AGENT_CLI} --version"
+
+# Keep root as container default user so probe tasks' ENTRYPOINT (/usr/local/sbin/start-probed)
+# starts the root-only daemon; harbor/run-container-pilot.sh executes all agent commands via `docker exec -u agent`.
+USER root

@@ -92,7 +92,7 @@ grading rules could be gamed. All of it is fixed and covered by automated tests,
 | One attacker plus two parked cars satisfied the "coordination" gates | Each car must touch the ball, move and cover ground | That cheat still wins 6 of 7 matches, and now fails |
 | A submission with a syntax error looked like an infrastructure failure | Graded 0 with a diagnostic | Broken submissions are part of the test suite |
 
-**All of this runs on the target platform.** CI run [`51461437121`](https://github.com/humanova/rocket-bench/actions/runs/51461437121) (commit `505bf93`)
+**All of this runs on the target platform.** CI run [`51521961719`](https://github.com/humanova/rocket-bench/actions/runs/51521961719) (tag `v2.2.0`, commit `1b18b0a`)
 built all 7 task images on `linux/amd64`, passed the isolation and budget checks, and graded every task with `harbor run`: oracle 1.0, no-op 0.0, 7 of 7. The tasks use
 a separate verifier container, a non-root agent and no network.
 
