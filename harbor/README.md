@@ -1,15 +1,16 @@
 # Harbor tasks
 
 Seven [Harbor](https://harborframework.com) 0.30 tasks (`schema_version = "1.4"`). The reference solution of each must
-score 1.0, and a submission that does nothing must score 0.0.
+score 1.0, and a submission that does nothing must score 0.0. This page covers what is graded, who can see what, how to
+verify and run the tasks, and how they were calibrated. For what models have scored, see [pilot results](../docs/PILOT_RESULTS.md).
 
-**Frontier tier (v2)**, 3600 s:
+**Frontier tier (v2.1)**, 3600 s:
 
 | Task | Submission | Pass condition | Reference solution |
 | :--- | :--- | :--- | :--- |
 | [`sky-courier`](tasks/sky-courier/) | `bot.js` | 18/20 flights of 45 s with at least 10 beacons | 20/20, worst flight 14 beacons |
-| [`crossed-wires`](tasks/crossed-wires/) | `bot.js` | 17/20 flights of 45 s with at least 8 beacons, in a car that keeps breaking | 19/20, 14 beacons in a typical flight |
-| [`sky-volley`](tasks/sky-volley/) | `bot.js` | 12/20 rallies against each of three hidden rivals | 19, 18 and 18 of 20, 3 of 12 visits |
+| [`crossed-wires`](tasks/crossed-wires/) | `bot.js` | 17/20 flights of 45 s with at least 8 beacons, in a car that keeps breaking | 19/20, 13.5 beacons on average |
+| [`sky-volley`](tasks/sky-volley/) | `bot.js` | 12/20 rallies against each of three hidden rivals | 19, 18 and 18 of 20; 3 of 12 visits |
 
 **Warm-up tier (v1.1)**, 900 s:
 
@@ -20,7 +21,8 @@ score 1.0, and a submission that does nothing must score 0.0.
 | [`rule-discovery-crosswind`](tasks/rule-discovery-crosswind/) | `bot.js`, `physics_report.json` | same | 16/16, 5 of 12 probes |
 | [`squad-3v3-coordination`](tasks/squad-3v3-coordination/) | `bot.js` | 5/7 wins, goal difference +5, coordination and per-car participation gates | 7-0-0, +12 |
 
-Every gate and tolerance is stated in the task's `instruction.md`; a test fails if the text and `suite.json` disagree.
+Every gate and tolerance is stated in the task's `instruction.md`; a test fails if the text and `suite.json` disagree. The description of
+the compute limit is not covered by that test and is [too generous](../docs/PILOT_RESULTS.md#a-gap-in-the-instructions).
 
 ## Who can see what
 
@@ -51,18 +53,28 @@ cargo build --release        # from the repository root
 
 This runs the real solutions with the real agent binary against the real probe daemon, then grades them with each task's
 `test.sh`. It also checks that agent-side binaries hold no secrets, that the probe after the last one is refused (also after a daemon
-restart), and that these fail: broken submissions, everything in [`ablations/`](ablations/) (ablations that change an existing bot name it in
-`// extends` lines), the unadapted `pro-*` bots on both v1.1
-discovery tasks (even when handed the correct constants), and a squad with [one attacker and two parked cars](ablations/parked_cars.js),
-which wins 6 of 7 matches and passes every gate except participation. `verify-local.sh sky-courier` checks a single task.
+restart), and that all of these fail:
+
+- broken submissions;
+- the twenty frontier ablations in [`ablations/`](ablations/) (those that change an existing bot name it in `// extends` lines);
+- the unadapted `pro-*` bots on both v1.1 discovery tasks, even when handed the correct constants;
+- a squad with [one attacker and two parked cars](ablations/parked_cars.js), which wins 6 of 7 matches and passes every gate except
+  participation.
+
+`verify-local.sh sky-courier` checks a single task.
 
 [`harbor-ci.yml`](../.github/workflows/harbor-ci.yml) repeats this on linux/amd64 and adds what needs containers: it builds every image,
 checks that the `agent` user can read neither the hidden world nor the counter, and grades oracle and nop with `harbor run`.
 
-| Tier | Native checks | Containers on linux/amd64 |
+All seven tasks pass both (December 2026, commit `505bf93`, CI run `51461437121`):
+
+| Check | Where | Result |
 | :--- | :--- | :--- |
-| v1.1 (4 tasks) | pass (arm64 macOS and linux/amd64) | **pass**: image builds, isolation, refused 13th probe, oracle 1.0, nop 0.0 (commit `4547439`) |
-| v2.1 (`sky-courier`, `crossed-wires`, `sky-volley`) | pass (arm64 macOS and linux/amd64) | **pass**: all 7 images, isolation, refused 13th visit, oracle 1.0, nop 0.0 (December 2026, commit `4547439`, CI run `51352894481`) |
+| `verify-local.sh` | arm64 macOS and linux/amd64 | pass |
+| Image builds, including the search for verifier strings | linux/amd64 containers | 7 of 7 |
+| `agent` user cannot read the hidden world, the counter or the daemon | linux/amd64 containers | 3 of 3 tasks with a hidden world |
+| Probe 13 refused, also after a container restart | linux/amd64 containers | 3 of 3 tasks with probes |
+| `harbor run`: oracle 1.0, nop 0.0 | linux/amd64 containers | 7 of 7 |
 
 By hand:
 
@@ -86,20 +98,31 @@ harbor/run-pilot.sh --agent claude --model claude-opus-5-6 --effort xhigh --tier
 
 [`run-pilot.sh`](run-pilot.sh) gives every model the same prompt, limit and agent binary, with a new probe daemon and budget per
 trial, grades with each task's `test.sh`, and reports pass rates with 95% Wilson intervals and cost. Other CLIs plug in through
-`--agent cmd`. The time limit is the one in `task.toml` unless `--timeout` says otherwise. It needs no Docker, but uses a macOS sandbox
-to hide the repository from the model, block host C/C++/Rust/Go compilers (matching the task images), and cap BLAS/OpenMP threads to 2;
-see `--help`. The network stays open there, unlike in the containers, so read the transcript of a v2 pass before quoting it.
+`--agent cmd`. The time limit is the one in `task.toml` unless `--timeout` says otherwise. See `--help` for the rest.
+
+It needs no Docker and uses a macOS sandbox instead. That sandbox is close to the containers, not equal to them:
+
+| | `run-pilot.sh` sandbox | Task container |
+| :--- | :--- | :--- |
+| Repository, hidden world, earlier results | unreadable | not in the image, or readable by root only |
+| C, C++, Rust and Go compilers | blocked (since commit `505bf93`) | not installed |
+| CPU | BLAS limited to two threads; the prompt asks for at most two busy processes | 2 CPUs, enforced |
+| Network | **open**, because model CLIs need it | none |
+
+So read the transcript of a pass before quoting it.
 
 ## How the frontier tasks were calibrated
 
 **Spoilers.** Do not show this section to a model you want to test.
 
-A frontier task is accepted only if the reference passes with a margin on cases that were *not* selected, and if submissions that lack
-one essential idea fail. "Fresh" cases below were drawn at random after the suites were fixed.
+A frontier task enters the tier only if the reference passes with a margin on cases that were *not* selected, and if submissions that lack
+one essential idea fail. "Fresh" cases below were drawn at random after the suites were fixed. Rows marked "blind" are single attempts at the
+task itself; all other rows are our own tests. (Staying in the tier takes repeated model trials as well, see the
+[proposal](KAGGLE_PROPOSAL.md#6-how-a-frontier-task-earns-its-place).)
 
-All three ask for the same skill, balancing a ball on a flying car: alone, in a car that breaks, and against an opponent. We chose it because it is where the
-strongest model we tried failed ([transcript findings](../docs/PILOT_RESULTS.md#v2-claude-opus-5-6-23)). Every contact is unstable, errors add up over some 170 of them,
-and nothing can be looked up or checked offline and then simply replayed.
+All three ask for the same skill, balancing a ball on a flying car: alone, in a car that breaks, and against an opponent. We chose it because it
+is where the strongest model we tried failed ([transcript findings](../docs/PILOT_RESULTS.md#v20-claude-opus-5-6-23)). Every contact is unstable,
+errors add up over some 170 of them, and nothing can be looked up or checked offline and then simply replayed.
 
 ### `sky-courier`: control through contact
 
@@ -116,7 +139,11 @@ The reference is a small neural network trained with reinforcement learning (PPO
 
 Free flight is easy to model exactly; contact is not, and a policy that is good at an approximate contact falls off the real one. On two
 cores `courier` delivers roughly 8 million simulation steps per hour, when the bot costs nothing. Our own trainer, which needs no such detour,
-reached a median of 6 beacons after 5 million steps and 11 after 14 million. We do not claim that no other approach works.
+reached a median of 6 beacons after 5 million steps and 11 after 14 million.
+
+We do not claim that no other approach works, and one has. In `crossed-wires`, `claude-opus-5-6` with a C++ compiler fitted the contact from traces
+closely enough that a network trained in its own simulator passed on the real engine
+([details](../docs/PILOT_RESULTS.md#crossed-wires-with-a-c-compiler-1820)). The task images have no compiler, but they do have Node.js.
 
 ### `crossed-wires`: the same flight in a car that breaks
 
@@ -140,6 +167,8 @@ average. Its network was trained on 1.2 billion steps in breaking cars.
 | `sky-courier` bot of `claude-opus-5-6`, as it is or with the estimator | 1.0 | 0 / 20, 0 / 200 fresh |
 | Predictive control with the estimator | 0.4 | 0 / 20, 0 / 200 fresh |
 | Tuned feedback with the estimator | 0.02 | 0 / 20, 0 / 200 fresh |
+| `claude-opus-5-6` (xhigh), blind | 0.7 | 0 / 20 graded |
+| The same with a C++ compiler, which the task does not provide | 12.4 | 18 / 20 graded |
 
 So a pilot needs both halves: the estimator alone does not save a good pilot of healthy cars, and the best network fails without a complete one. The pass mark is
 8 beacons instead of 10, and 17 runs instead of 18, because even the reference misses the mark in 3% of its flights, nearly always by a crash within
@@ -156,6 +185,7 @@ Share of rallies won, 200 fresh ones per rival (reference: 1000):
 | :--- | ---: | ---: | ---: | :--- |
 | Needed | 60% | 60% | 60% | 12, 12, 12 |
 | Reference | 98% | 98% | 89% | 19, 18, 18 |
+| `claude-opus-5-6` (xhigh), blind | | | | 11, 13, 9 |
 | Rival 1 itself | 84% | 47% | 14% | 16, 11, 1 |
 | Network that copies rival 2 from the 120 rallies one can watch | 40% | 34% | 22% | 8, 4, 4 |
 | `sky-courier` bot of `claude-opus-5-6` | 47% | 30% | 14% | 9, 4, 3 |
@@ -170,8 +200,8 @@ enough to beat it.
 
 ### Bots from the older tasks
 
-`pro-air-striker`, the 3v3 bot that `claude-opus-5-6` wrote for the squad task and the ladder's best model-written bot, `claude-opus-5-5`, never flew a ball: 0 beacons in 60 runs of
-`crossed-wires`, 0 of 300 rallies of `sky-volley`, each.
+Three ground-play bots score nothing on the newer tasks: `pro-air-striker`, the 3v3 bot that `claude-opus-5-6` wrote for the squad task, and
+`claude-opus-5-5`, the best model-written bot of the ladder. Each got 0 beacons in 60 runs of `crossed-wires` and won 0 of 300 rallies of `sky-volley`.
 
 ## Calibration of the v1.1 discovery drills
 
@@ -189,19 +219,19 @@ So knowing the physics matters a lot in Lunar and less in Crosswind, where an ad
 balls (58/60 against 21/60).
 
 Results repeat exactly on one build. Different CPU architectures use different math libraries and may diverge slightly; the margins
-above are meant to absorb that. All v1.1 references also pass on linux/amd64.
+above are meant to absorb that. All seven references pass on arm64 macOS and on linux/amd64.
 
 ## What changed in v2.1
 
 - **Two tasks replaced.** `claude-opus-5-6` solved `missing-law` and `waggle-dance` on its first blind attempt
-  ([why](../docs/PILOT_RESULTS.md#v2-claude-opus-5-6-23)). They and their engine code are in the history at commit `007e020`.
+  ([why](../docs/PILOT_RESULTS.md#v20-claude-opus-5-6-23)). They and their engine code are in the history at commit `007e020`.
   `crossed-wires` and `sky-volley` take their place. `sky-courier` is unchanged.
 - **Engine:** cars that break down in flight, a volleyball referee, and seeded random streams shared by all v2 games.
 - **Probe daemon:** serves visits to hidden rivals instead of throws and scouts.
-- **Verifier:** the reward file of v2 tasks also has `progress`, the mean share of what each case needed. It does not count towards the reward, but tells
+- **Verifier:** the reward file of frontier tasks also has `progress`, the mean share of what each case needed. It does not count towards the reward, but tells
   a near miss from a crash.
 
-## What changed in v2
+## What changed in v2.0
 
 - **Frontier tasks** with one hour instead of 15 minutes, and numpy and scipy in the image.
 - **Engine:** episodes with any number of cars and a referee, courier runs.

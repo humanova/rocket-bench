@@ -1,1 +1,18 @@
-# rocket-bench/rule-discovery-lunar-drift
+# Rule discovery: Lunar drift
+
+`rocket-bench/rule-discovery-lunar-drift` · v1.1 warm-up tier, 900 s
+
+Gravity, bounce and boost thrust have been changed. Find the new constants with a limited number of experiments, then write a controller that plays under them.
+
+| | |
+| :--- | :--- |
+| Submission | `bot.js` and `physics_report.json` |
+| Pass condition | all 3 constants within tolerance, 12 of 16 unseen drills, half of every category |
+| Hidden from the agent | the constants and the graded drills |
+| Practice | unlimited under physics of your choice, with `simulate`; 12 experiments in the hidden world, with `probe` |
+| Reference solution | 16/16 with 5 of 12 experiments |
+| `claude-opus-5-6` (xhigh), one blind attempt | pass, 15/16 with 5 of 12 experiments |
+
+The agent sees [`instruction.md`](instruction.md) and nothing else from this directory. `environment/`, `solution/` and `tests/` contain spoilers.
+
+[All tasks and how they are graded](../../README.md) · [Pilot results](../../../docs/PILOT_RESULTS.md)

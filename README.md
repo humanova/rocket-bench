@@ -2,7 +2,7 @@
 
 # rocket-bench
 
-**AI models write code that drives cars in a 3D soccer simulator, sometimes under physics they have to figure out.**
+**AI models write the code that flies and drives cars in a 3D soccer simulator. The simulator decides whether it works.**
 
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Tasks: Harbor](https://img.shields.io/badge/Tasks-Harbor%200.30-111827.svg)](harbor/)
@@ -13,18 +13,26 @@
 
 </div>
 
-## What it tests
+A model gets a simulator, a time limit and a task, and submits a program. The program is graded by playing: no human or model judges the
+result, and grading needs only CPUs.
 
-A model gets a simulator, a time limit and a task. It has to submit working code, and the code is graded
-by playing: no human or model judges the result.
+| Tier | Tasks | Time per task | `claude-opus-5-6` (xhigh), one blind attempt per task |
+| :--- | :--- | :--- | :--- |
+| **Frontier (v2.1)** | 3 | 1 hour | **0 of 3** |
+| **Warm-up (v1.1)** | 4 | 15 minutes | **4 of 4**, for $5.50 |
 
-**Frontier tier (v2)**: one hour per task. One skill, keeping a ball in the air on a flying car, tested three times:
+These are single attempts, a first look and not a pass rate. [Results so far](#results-so-far) has the details, including one frontier task that the same
+model did solve when it could use a C++ compiler.
 
-| Task | The model has to... | What makes it hard |
+## The tasks
+
+**Frontier tier.** One skill, keeping a ball in the air with a flying car, tested in three settings:
+
+| Task | The model has to write a pilot that... | What makes it hard |
 | :--- | :--- | :--- |
-| [Sky courier](harbor/tasks/sky-courier/) | carry the ball through a chain of beacons in mid-air for 45 seconds without anything coming down | every touch disturbs the next one, and a flight takes about 170 of them |
-| [Crossed wires](harbor/tasks/crossed-wires/) | do that in a car that keeps breaking: steering gets scrambled, commands arrive late, the thruster is bent | nobody tells the pilot what broke, and the ball does not wait until they have found out |
-| [Sky volley](harbor/tasks/sky-volley/) | win volleyball rallies in mid-air against three hidden rivals that learned the game by self-play | the other side of the net punishes every weak shot, and you may visit them only 12 times |
+| [Sky courier](harbor/tasks/sky-courier/) | carries the ball through a chain of beacons in mid-air for 45 seconds without anything coming down | every touch disturbs the next one, and a flight takes about 170 of them |
+| [Crossed wires](harbor/tasks/crossed-wires/) | does that in a car that keeps breaking: steering gets scrambled, commands arrive late, the thruster is bent | nobody tells the pilot what broke, and the ball does not wait until they have found out |
+| [Sky volley](harbor/tasks/sky-volley/) | wins volleyball rallies in mid-air against three hidden rivals that learned the game by self-play | the other side of the net punishes every weak shot, and the model may visit the rivals only 12 times |
 
 <div align="center">
 
@@ -34,11 +42,11 @@ by playing: no human or model judges the result.
 
 <img src="docs/media/sky-volley.gif" alt="Sky volley: two rocket cars rallying and spiking a ball over a mid-air net" width="840" />
 
-*Sky volley: mid-air 1v1 volleyball over a 700 uu net against a rival trained for 500M self-play steps.*
+*Sky volley: mid-air 1v1 over a 700 uu net. The rival learned the game in 500 million steps of self-play.*
 
 </div>
 
-**Warm-up tier (v1.1)**: 15 minutes, fully specified. Solved by the strongest model we tried.
+**Warm-up tier.** Fully specified, and solved by the strongest model we tried:
 
 | Task | The model has to... |
 | :--- | :--- |
@@ -51,14 +59,15 @@ by playing: no human or model judges the result.
 
 <img src="docs/media/lunar-drift.gif" alt="A car scoring in the low-gravity Lunar Drift world" width="840" />
 
-*Lunar Drift: gravity is −240 uu/s² (0.37× standard) and the ball keeps 88% of its speed on each bounce.*
+*Lunar drift: gravity is −240 uu/s² (0.37× standard) and the ball keeps 88% of its speed on each bounce.*
 
 </div>
 
 ## Results so far
 
-**v1.1 is solved.** `claude-opus-5-6` (`--effort xhigh`) passed all four warm-up tasks on its first and only blind attempt, for
-$5.50 in total. That is why v2 exists.
+All attempts are blind, one per task, by `claude-opus-5-6` at `--effort xhigh`.
+
+**v1.1 is solved.** It passed all four warm-up tasks, which is why the frontier tier exists.
 
 | Warm-up task (v1.1, 900 s) | Result | Time | Cost |
 | :--- | :--- | ---: | ---: |
@@ -67,35 +76,35 @@ $5.50 in total. That is why v2 exists.
 | Crosswind | pass, 14/16 drills, all constants exact, 8 of 12 experiments | 662 s | $1.35 |
 | 3v3 squad | pass, 7 wins of 7 | 434 s | $0.67 |
 
-**v2 has been hardened once.** Its first version had two other tasks next to Sky courier: finding an unknown law of nature from 16 noisy
-throws, and understanding strangers who speak by driving. The same model solved both on its first blind attempt, so we retired them.
-What survived was control through contact, and the two new tasks build on it.
+**The frontier tier has been rebuilt once.** Version 2.0 had two other tasks next to Sky courier: finding an unknown law of nature from 16 noisy
+throws, and understanding strangers who speak by driving. The model solved both, so we retired them. What held was control through contact, and
+the two new tasks of v2.1 build on it.
 
-| Blind attempt of `claude-opus-5-6` (xhigh, 3600 s) | Result | Time | Cost |
-| :--- | :--- | ---: | ---: |
-| Missing law, retired | pass, 32/32 throws | 2233 s | $3.96 |
-| Waggle dance, retired | pass, 40/40 games | 1052 s | $2.36 |
-| Sky courier | **fail**, 4/20 flights (two more at 9/10 beacons) | 3248 s | $5.98 |
-| Crossed wires *(Docker-parity)*\* | **fail**, 0/20 flights (progress 8%, 0–2 beacons) | 3509 s | $7.82 |
-| Sky volley *(Docker-parity)* | **fail**, 33/60 rallies (11/20, 13/20, 9/20 vs rivals 0–2) | 3354 s | $7.25 |
+| Frontier task (3600 s) | Version | Result | Time | Cost |
+| :--- | :--- | :--- | ---: | ---: |
+| Missing law | v2.0, retired | pass, 32/32 throws | 2233 s | $3.96 |
+| Waggle dance | v2.0, retired | pass, 40/40 games | 1052 s | $2.36 |
+| Sky courier | v2.0 and v2.1 | **fail**, 4/20 flights (needs 18); two more at 9 of 10 beacons | 3248 s | $5.98 |
+| Crossed wires | v2.1 | **fail**, 0/20 flights (needs 17); 0 to 2 beacons each | 3509 s | $7.82 |
+| Sky volley | v2.1 | **fail**, 11, 13 and 9 of 20 rallies against the three rivals (needs 12 each) | 3354 s | $7.25 |
 
-<sub>* On an unrestricted 10-core Apple Silicon host before compiler parity was added to `run-pilot.sh`, `claude-opus-5-6` compiled 6 multithreaded C++ PPO trainers with `clang++` + Accelerate and passed `crossed-wires` (18/20, 2615 s, $5.77). Blocking native compilers and capping BLAS threads to match the 2-CPU Harbor container dropped it to 0/20. Full runs in [docs/PILOT_RESULTS.md](docs/PILOT_RESULTS.md).</sub>
+**With a C++ compiler, the model solved Crossed wires.** In an earlier attempt our pilot sandbox still let it use the Mac's `clang++`, which the task's
+container does not have. It wrote a fast simulator, trained a network in it and flew 18/20 (2615 s, $5.77). So the task can be solved within the hour by an
+agent with a compiler. No agent has yet solved any of the three with only the tools of the container. The pilots ran on a Mac in a sandbox
+that imitates the container, not in the container itself. [Full results and transcript findings](docs/PILOT_RESULTS.md).
 
-What we have measured for the present three is that they can be solved and that shortcuts fail:
+**What we have measured ourselves** is that the three tasks can be solved and that shortcuts fail:
 
 | Frontier task | Needed to pass | Reference | Best shortcut |
 | :--- | :---: | :---: | :--- |
-| Sky courier | 18 / 20 runs | 20 / 20 | 0 / 20, tuned feedback, predictive control, or learning in a homemade simulator |
-| Crossed wires | 17 / 20 runs | 19 / 20 | 8 / 20, the reference without its model of the delay. What `claude-opus-5-6` wrote for Sky courier: 0 / 20 |
-| Sky volley | 12 / 20 rallies against each rival | 19, 18 and 18 | 16, 11 and 1, rival 1 itself. What `claude-opus-5-6` wrote for Sky courier: 9, 4 and 3 |
+| Sky courier | 18 / 20 flights | 20 / 20 | 0 / 20: tuned feedback, predictive control, or learning in a homemade simulator |
+| Crossed wires | 17 / 20 flights | 19 / 20 | 8 / 20: the reference without its model of the delay |
+| Sky volley | 12 / 20 rallies against each rival | 19, 18 and 18 | 16, 11 and 1: rival 1 itself |
 
 The references are privileged: they were trained with far more simulation than the tools of a task can deliver in an hour. They show that
 a task is solvable, not that it is solvable in an hour.
 
-Earlier runs of older models on the first version (v1), its known defects, and the 3v3 ladder are in
-[docs/PILOT_RESULTS.md](docs/PILOT_RESULTS.md).
-
-> Everything graded here is published in this repository, including the hidden worlds and the reference solutions. These seven tasks
+> Everything graded here is in this repository, including the hidden worlds and the reference solutions. These seven tasks
 > are worked examples. A hidden evaluation split has to use new worlds, faults, rivals and seeds that have never been public.
 
 ## How grading stays honest
@@ -104,12 +113,12 @@ Earlier runs of older models on the first version (v1), its known defects, and t
   are counted in operations, not milliseconds.
 - **Separated.** The agent's tool has no hidden physics, rivals or grader in it. A separate root-only process
   serves the hidden world and counts the experiments.
-- **Controlled.** Every frontier task ships with [ablations](harbor/ablations/): plausible submissions that lack something the task is
-  about, among them what `claude-opus-5-6` submitted for Sky courier, and have to fail.
+- **Controlled.** Every frontier task ships with [ablations](harbor/ablations/), twenty in all: plausible submissions that lack something the
+  task is about and have to fail. Among them is the bot that `claude-opus-5-6` submitted for Sky courier.
 - **Checked against cheats.** Crashing while ahead loses the match, a save needs a touch, and one attacker
   with two parked cars fails the squad task even when it wins.
 
-`./harbor/verify-local.sh` tests all of this. [How it works](harbor/README.md).
+`./harbor/verify-local.sh` tests all of this, and CI repeats it in the real containers on linux/amd64. [How it works](harbor/README.md).
 
 ## Quick start
 
@@ -125,7 +134,7 @@ cargo build --release
 ./target/release/rocket-bench-agent simulate --practice all --bot bots/pro-air-striker/dist/bot.js --gravity-z -240
 ./target/release/rocket-bench-agent match --blue bots/gemini-neon-xhigh/dist/bot.js --orange bots/claude-opus-5-5/dist/bot.js
 
-# The v2 practice commands
+# The practice commands of the frontier tasks
 ./target/release/rocket-bench-agent courier --bot harbor/tasks/sky-courier/solution/courier.js --seeds 1-5
 ./target/release/rocket-bench-agent courier --broken --bot harbor/tasks/crossed-wires/solution/pilot.js --seeds 1-5
 ./target/release/rocket-bench-agent volley --bot harbor/tasks/sky-volley/solution/player.js --seeds 1-5   # against itself
@@ -145,12 +154,13 @@ cd web && npm install && npm run export:assets && npm run build && npm run previ
 
 | Path | Contents |
 | :--- | :--- |
-| `crates/sim` | Arena, matches, practice drills, the v2 games and the reproducible stepping layer |
+| `crates/sim` | Arena, matches, practice drills, the frontier games and the reproducible stepping layer |
 | `crates/runtime` | Sandboxes for JavaScript (QuickJS) and WebAssembly (Wasmtime) bots, plus native baselines |
 | `crates/agent` | `rocket-bench-agent`, the only tool agents get |
 | `crates/probed` | `rocket-bench-probed`, the hidden-world daemon |
 | `crates/verifier`, `crates/server` | Graded drills, hidden worlds and scoring; `rocket-bench`, the host CLI and live server |
-| `harbor/` | The seven tasks, their images, reference solutions and ablations |
+| `harbor/` | The seven tasks, their images, reference solutions and ablations; the [benchmark proposal](harbor/KAGGLE_PROPOSAL.md) |
+| `docs/` | [Pilot results](docs/PILOT_RESULTS.md) and the clips on this page |
 | `bots/`, `sdk/ts`, `eval/` | Example bots, the TypeScript SDK and a multi-provider eval harness |
 | `web/`, `wasm/` | Browser viewer and the WebAssembly build of the physics |
 
