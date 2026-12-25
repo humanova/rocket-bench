@@ -1,0 +1,49 @@
+{
+  "players": [
+    [
+      "rival_0",
+      "rl-anchor",
+      "../../harbor/tasks/sky-volley/environment/rival_0.js"
+    ],
+    [
+      "rival_1",
+      "rl-anchor",
+      "../../harbor/tasks/sky-volley/environment/rival_1.js"
+    ],
+    [
+      "rival_2",
+      "rl-anchor",
+      "../../harbor/tasks/sky-volley/environment/rival_2.js"
+    ],
+    [
+      "reference",
+      "rl-reference",
+      "../../harbor/tasks/sky-volley/solution/player.js"
+    ],
+    [
+      "opus56-v2.1-blind",
+      "claude-opus-5-6",
+      "bots/opus56-v2.1-blind.js"
+    ],
+    [
+      "opus56-v2.2-blind",
+      "claude-opus-5-6",
+      "bots/opus56-t1.js"
+    ],
+    [
+      "opus56-v2.2-hinted",
+      "claude-opus-5-6",
+      "bots/opus56-v2.2-hinted.js"
+    ]
+  ],
+  "sets": [
+    [
+      "A",
+      "1001-1040"
+    ],
+    [
+      "B",
+      "2001-2040"
+    ]
+  ]
+}

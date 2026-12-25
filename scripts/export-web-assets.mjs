@@ -145,7 +145,7 @@ for (const nativeId of ["native:aerial", "native:striker", "native:goalkeeper", 
 
 // Put flagship frontier LLM bots + pro bots first for default showcase & dropdown order
 const orderScore = (b) => {
-  if (b.bot_id === "gemini-preview-xhigh") return 0;
+  if (b.bot_id === "gemini-4-neon-xhigh") return 0;
   if (b.bot_id === "claude-opus-5-5") return 1;
   if (b.bot_id === "pro-air-striker") return 2;
   if (b.bot_id === "pro-grand-tactician") return 3;
@@ -187,8 +187,8 @@ if (fs.existsSync(REPLAYS_DIR)) {
       return { f, full, mtime: fs.statSync(full).mtimeMs, size: fs.statSync(full).size };
     })
     .sort((a, b) => {
-      const aFlag = a.f.includes("gemini-preview") || a.f.includes("claude-opus") ? 2 : a.f.includes("pro-") ? 1 : 0;
-      const bFlag = b.f.includes("gemini-preview") || b.f.includes("claude-opus") ? 2 : b.f.includes("pro-") ? 1 : 0;
+      const aFlag = a.f.includes("gemini-4-neon") || a.f.includes("claude-opus") ? 2 : a.f.includes("pro-") ? 1 : 0;
+      const bFlag = b.f.includes("gemini-4-neon") || b.f.includes("claude-opus") ? 2 : b.f.includes("pro-") ? 1 : 0;
       return bFlag - aFlag || b.mtime - a.mtime;
     });
 

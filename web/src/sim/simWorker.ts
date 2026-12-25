@@ -118,8 +118,8 @@ let tabHidden = false;
 let runToken = 0; // increments on every mode/match switch to cleanly abort prior loop
 
 const SHOWCASE_PAIRS: [string, string][] = [
-  ["gemini-preview-xhigh", "claude-opus-5-5"],
-  ["pro-air-striker", "gemini-preview-xhigh"],
+  ["gemini-4-neon-xhigh", "claude-opus-5-5"],
+  ["pro-air-striker", "gemini-4-neon-xhigh"],
   ["pro-air-striker", "pro-grand-tactician"],
   ["claude-opus-5-5", "pro-grand-tactician"],
   ["pro-air-striker", "pro-flick-enforcer"],

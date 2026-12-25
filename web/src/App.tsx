@@ -994,7 +994,7 @@ export const App: React.FC = () => {
         <MainMenu
           catalog={catalog}
           wasmReady={wasmReady}
-          liveBlue={header?.blue_bot ?? "gemini-preview-xhigh"}
+          liveBlue={header?.blue_bot ?? "gemini-4-neon-xhigh"}
           liveOrange={header?.orange_bot ?? "claude-opus-5-5"}
           onWatchShowcase={startShowcase}
           onStartCustomMatch={startCustomMatch}

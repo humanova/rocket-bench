@@ -112,7 +112,7 @@ case "$AGENT" in
     fi
     ;;
   gemini)
-    : "${MODEL:=gemini-2.5-pro}"
+    : "${MODEL:=gemini-4-neon}"
     : "${AGENT_VERSION:=latest}"
     PROXY_ALLOW="${PROXY_ALLOW_OVERRIDE:-generativelanguage.googleapis.com,oauth2.googleapis.com,cloudcode-pa.googleapis.com}"
     if [ -z "${GEMINI_API_KEY:-}" ] && [ -z "${GOOGLE_API_KEY:-}" ]; then

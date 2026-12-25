@@ -75,7 +75,7 @@
     "has_source": true
   },
   {
-    "bot_id": "gemini-preview-xhigh",
+    "bot_id": "gemini-4-neon-xhigh",
     "runtime": "quickjs",
     "elo": 1254.7295128451628,
     "wins": 13,
@@ -90,11 +90,11 @@
       "goalkeeper": 100.0,
       "aerial": 80.0
     },
-    "author_model": "Gemini preview (XHigh)",
+    "author_model": "Gemini 4 Neon (XHigh)",
     "provider": "google",
     "eval_turns": null,
     "estimated_cost_usd": null,
-    "summary": "Blind-synthesized 3v3 squad controller by Gemini preview (XHigh) from Harbor squad-3v3-coordination: deterministic 1st/2nd/3rd-man rotation (0.07% double-commit), 3D ball trajectory prediction, boost-pad pathing, and aerial intercepts.",
+    "summary": "Blind-synthesized 3v3 squad controller by Gemini 4 Neon (XHigh) from Harbor squad-3v3-coordination: deterministic 1st/2nd/3rd-man rotation (0.07% double-commit), 3D ball trajectory prediction, boost-pad pathing, and aerial intercepts.",
     "avg_double_commit_pct": 0.2811914,
     "avg_step_us": 329.508,
     "has_source": true

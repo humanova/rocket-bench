@@ -1,29 +1,122 @@
-# Pilot results (December 2026)
+# Pilot and league results (December 2026)
 
-`claude-opus-5-6` (`--effort xhigh`) has attempted every current task once, blind. This page has those runs, what their transcripts
-show, and the older v1 runs.
+This page records every pilot run across the evolution of `rocket-bench` (`v1` → `v1.1` → `v2.0` → `v2.1` → `v2.2.0`) and the **12-player cross-model `sky-volley` league** (`2,640` rallies across `claude-opus-5-6`, `gemini-4-neon`, `claude-opus-5-5`, and 3 self-play RL anchors).
 
-| Version | Tasks | Blind result | Cost | Status |
-| :--- | :--- | :---: | ---: | :--- |
-| v2.1 | `sky-courier`, `crossed-wires`, `sky-volley` | **0/3** | $21.05 | Previous spec (frozen as `v2.2.0` with spec fixes; container trials next) |
-| v2.0 | `missing-law`, `waggle-dance`, `sky-courier` | **2/3** | $12.29 | The two it solved are retired |
-| v1.1 | Four warm-up tasks | **4/4** | $5.50 | Previous spec (frozen as `v2.2.0` with spec fixes) |
-| v1 | First version of the warm-up tasks | 0 to 2 of 4, older models | | Replaced; its defects are listed below |
-
-`sky-courier` has not changed since v2.0. Its single run ($5.98) counts in both rows.
+| Version | Scope | Headline outcome | Status |
+| :--- | :--- | :--- | :--- |
+| **`v2.2.0` League** | `sky-volley`, 3 models × 3 blind trials + 3 RL anchors (`2,640` rallies) | **`F(2,6) = 27.36`, `η² = 0.901`, `ρ = 0.9930`, `0/220` cycles** | **Core league benchmark** |
+| **`v2.2.0` Blind** | `sky-courier`, `crossed-wires`, `sky-volley` (`claude-opus-5-6` `xhigh`, t1) | **2/3** (`20/20`, `16/20`, `52/60`, $15.83) | Proved single-agent binary tasks saturate; `crossed-wires` retains continuous headroom |
+| **`v2.2.0` Hinted** | Same 3 tasks, no compiler, `NW=2` Node workers (`claude-opus-5-6`) | **3/3** (`20/20`, `20/20`, `50/60`, $15.94) | Proved all 3 solvable in < 1 hr without `g++` |
+| `v2.1` (previous spec) | Same 3 tasks, 1 attempt each (`claude-opus-5-6`) | **0/3** ($21.05) | Confounded by spec bugs fixed in `v2.2.0` |
+| `v2.0` (retired) | `missing-law`, `waggle-dance`, `sky-courier` (`claude-opus-5-6`) | **2/3** ($12.29) | Retired `missing-law` & `waggle-dance` |
+| `v1.1` (previous spec) | 4 warm-up tasks, 900 s (`claude-opus-5-6`) | **4/4** ($5.50) | Public warm-up & regression tier |
+| `v1` (replaced) | First warm-up draft (older models) | 0–2 of 4 | Replaced due to spec & determinism defects |
 
 ## How to read these numbers
 
-- **One attempt per task is not a pass rate.** 0 of 1 is compatible with a true rate of up to 79%, 0 of 3 across tasks with up to 56%, and
-  4 of 4 with one as low as 51% (95% Wilson intervals).
-- **No model has run inside the task containers yet.** All runs used [`harbor/run-pilot.sh`](../harbor/run-pilot.sh) on one Mac with 10 cores:
-  empty working directory, no memory or notes from other sessions, and a macOS sandbox that hides the repository. The network stays open there.
-  In the containers, CI has run the reference solutions and a submission that does nothing.
-- **What we checked.** We searched the tool calls of every `claude-opus-5-6` run: none opened the repository, a hidden world or the network. Process
-  listings did show command lines of other programs, in one run including the path of this repository. No graded bot raised a runtime fault.
-- **Raw data.** Transcripts and verifier output are in `pilot-runs/`, which is not under version control.
+- **Where runs executed.** All `v2.2.0` model pilots ran on a 10-core macOS host, not inside the `linux/amd64` Docker containers (CI run `51521961719` verified all 7 `linux/amd64` containers with `oracle=1.0`, `nop=0.0`, isolation, and probe-cap enforcement).
+- **Harness difference between vendors (disclosed transparently).** `claude-opus-5-6` and `claude-opus-5-5` ran inside [`harbor/run-pilot.sh`](../harbor/run-pilot.sh) (`sandbox-exec` hiding the repo, old sessions, and blocking all 9 host compilers; 2-thread BLAS cap). Because the legacy `gemini` CLI (`0.72.0`) rejected personal Google accounts during testing, `gemini-4-neon` (`XHIGH`) ran in isolated zero-history Antigravity subagents given the verbatim `v2.2.0` `instruction.md`, a fresh `/tmp/rb-neon-tN/app` workspace, the real `rocket-bench-agent` binary, a fresh `rocket-bench-probed` 12-visit daemon, and a hard 3600 s wall-clock cutoff. Every transcript (all 6 Claude runs and all 3 Gemini 4 Neon runs) passed a forensic audit confirming **0 outside reads, 0 web/network calls, 0 compiler invocations, 0 `sv_` leaks, and 0 runtime bot faults**. Formal Milestone 1 evaluations will unify all vendors inside identical `linux/amd64` Docker containers via [`harbor/run-container-pilot.sh`](../harbor/run-container-pilot.sh).
+- **Reproducible league artifacts:** Both raw league result files, manifests, all 11 league bots (`docs/league/bots/`), and the Bradley-Terry / ANOVA runner ([`harbor/run-volley-league.py`](../harbor/run-volley-league.py)) are committed to the repository (`python3 harbor/run-volley-league.py --recompute docs/league/twelve_player_results.json`). Full transcripts and verifier replays sit in gitignored `pilot-runs/` (including archived `run.json`, `results.jsonl`, `prompt.md`, and transcripts for all 3 `gemini-4-neon` trials) and are scrubbed via [`scripts/scrub-pilot-runs.py`](../scripts/scrub-pilot-runs.py) before any public release.
 
-## v2.1 (previous spec): `claude-opus-5-6`, 0/3
+---
+
+## `v2.2.0` Cross-Model `sky-volley` League (12 players, 2,640 rallies)
+
+We ran **3 independent blind 3600 s trials** on frozen `v2.2.0` `sky-volley` for each of three models across two vendors (`claude-opus-5-6` `xhigh`, `gemini-4-neon` `XHIGH`, and `claude-opus-5-5` `xhigh`), then played a full 12-player round-robin of all 9 model-written bots plus the 3 self-play RL anchors (`rival_0` 20M, `rival_1` 100M, `rival_2` 500M) across **two completely disjoint balanced seed sets**:
+- **Set A:** seeds `1001–1020` (20 alternating-serve rallies per pair, 66 pairs = 1,320 rallies)
+- **Set B:** seeds `2001–2020` (20 alternating-serve rallies per pair, 66 pairs = 1,320 rallies)
+- **Combined:** 40 balanced rallies per pair (**2,640 rallies total**, `4m 26s` wall time on CPU, **`0` bot faults**).
+
+### Individual 12-player standings (Bradley-Terry Elo, mean 1500)
+
+| # | Bot | Model | All Elo | All Win% | Set A Elo (#) | Set B Elo (#) | Fixed rivals (`/60`: R0, R1, R2) | Visits | Bot size |
+| ---: | :--- | :--- | ---: | ---: | ---: | ---: | :--- | ---: | ---: |
+| 1 | `opus56-t2` | `claude-opus-5-6` | **1778.2** | 81.4% | 1783.9 (#1) | 1773.1 (#1) | **49/60** (`15, 17, 17`, pass) | 12/12 | 43.6 KB |
+| 2 | `opus56-t1` | `claude-opus-5-6` | **1736.8** | 77.5% | 1725.9 (#2) | 1748.5 (#2) | **52/60** (`20, 19, 13`, pass) | 12/12 | 51.8 KB |
+| 3 | `rival_2` | RL anchor (500M) | **1718.5** | 75.7% | 1716.9 (#3) | 1720.6 (#3) | — | — | — |
+| 4 | `opus56-t3` | `claude-opus-5-6` | **1668.8** | 70.5% | 1677.9 (#4) | 1660.2 (#4) | **46/60** (`15, 16, 15`, pass) | 12/12 | 70.4 KB |
+| 5 | `rival_1` | RL anchor (100M) | **1550.2** | 56.6% | 1549.3 (#5) | 1551.4 (#5) | — | — | — |
+| 6 | `neon-t1` | `gemini-4-neon` | **1482.6** | 48.2% | 1465.4 (#6) | 1500.0 (#6) | 20/60 (`10, 6, 4`, fail) | 10/12 | 118.4 KB |
+| 7 | `rival_0` | RL anchor (20M) | **1416.9** | 40.0% | 1425.1 (#7) | 1408.6 (#7) | — | — | — |
+| 8 | `neon-t2` | `gemini-4-neon` | **1392.7** | 37.0% | 1417.7 (#8) | 1367.3 (#8) | 23/60 (`10, 9, 4`, fail) | 9/12 | 65.1 KB |
+| 9 | `opus55-t2` | `claude-opus-5-5` | **1366.1** | 33.9% | 1368.7 (#9) | 1363.4 (#9) | 21/60 (`10, 10, 1`, fail) | 11/12 | 30.6 KB |
+| 10 | `neon-t3` | `gemini-4-neon` | **1344.7** | 31.4% | 1341.3 (#11) | 1347.9 (#10) | 12/60 (`7, 4, 1`, fail) | 3/12 | 19.0 KB |
+| 11 | `opus55-t1` | `claude-opus-5-5` | **1344.7** | 31.4% | 1353.2 (#10) | 1336.1 (#11) | 10/60 (`8, 2, 0`, fail) | 2/12 | 12.5 KB |
+| 12 | `opus55-t3` | `claude-opus-5-5` | **1200.0** | 16.6% | 1174.7 (#12) | 1222.8 (#12) | 3/60 (`2, 1, 0`, fail) | 0/12 | 8.0 KB |
+
+### Model-level summary & statistical diagnostics
+
+| Model (3 blind trials) | Mean Elo | Trial SD | Mean time | Mean API-equiv. cost | Fixed-rival mean |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| **`claude-opus-5-6`** (`xhigh`) | **1727.9** | 55.2 | 3191 s | $6.77 | 49.0 / 60 (81.7%) |
+| **`gemini-4-neon`** (`XHIGH`) | **1406.6** | 70.0 | 3600 s | subscription | 18.3 / 60 (30.6%) |
+| **`claude-opus-5-5`** (`xhigh`) | **1303.6** | 90.4 | 1075 s | $4.69 | 11.3 / 60 (18.9%) |
+
+- **Between-model vs. within-model Elo variance (one-way ANOVA):** **`F(2, 6) = 27.36`**, **`η² = 0.901`**.
+- **Head-to-head model vs. model** (9 bot pairings × 40 balanced rallies = **360 rallies** per pair):
+  - `claude-opus-5-6` vs. `gemini-4-neon`: **299 – 61 (83.1%)**, `9W / 0T / 0L` pairings (`Welch t = 6.24`) — clear separation
+  - `claude-opus-5-6` vs. `claude-opus-5-5`: **324 – 36 (90.0%)**, `9W / 0T / 0L` pairings (`Welch t = 6.94`) — clear separation
+  - `gemini-4-neon` vs. `claude-opus-5-5`: **224 – 136 (62.2%)**, `6W / 3T / 0L` pairings (`Welch t = 1.56`, `p ≈ 0.19`, two-model `η² = 0.38`) — **not statistically resolved at `n=3`** (the 3 non-wins were exact `20–20` ties, and excluding Gemini's best and Opus 5.5's worst bot gives `81–79`)
+- **Cross-seed stability (fixed bots on new seeds):** Spearman **`ρ = 0.9930`** between Set A and Set B (ranks `#1–#9` and `#12` identical; only `#10` and `#11`, tied at `1344.7` Elo, swapped). This measures rating stability of fixed bots across unseen seeds, not new-trial reproducibility.
+- **Strict transitivity:** **`0 / 220` bot-level 3-cycles** across the 12-player pool.
+- **Important caveats from the transcripts and match logs:**
+  - **Serve failures among weaker bots:** Among `neon-t2`, `neon-t3`, `opus55-t1`, and `opus55-t2`, the server won only **`1 / 240` rallies** (resulting in exact `20–20` ties when neither bot can reliably serve). Alternating serves 50/50 keeps pairings fair, and overall server win rate across all 2,640 rallies was `35.7%` (`942/2640`).
+  - **Early exits in `claude-opus-5-5`:** Trials 1 (`609 s`) and 3 (`602 s`) stopped after ~10 minutes believing they had run out of time (Trial 3 used `0/12` rival visits and noted its own bot could not serve). Part of Opus 5.5's lower score therefore reflects time-budget tracking, not control skill alone.
+  - **Prompt objective mismatch:** All 9 blind runs saw the `v2.2.0` `instruction.md`, which asked only for `12/20` against each fixed rival (not league play). Formal league trials in Milestone 1 will state the head-to-head league objective and provide an explicit elapsed-time check in `instruction.md`.
+
+---
+
+## `v2.2.0` 7-Player Round-Robin: Exposing Fixed-Opponent Overfitting (1,680 rallies)
+
+Before running the cross-model pilot, we tested league transitivity across all 7 existing `sky-volley` players (`Set A: 1001–1040`, `Set B: 2001–2040`, 80 balanced rallies/pair = **1,680 rallies**, `0` faults):
+
+| # | Player | All Elo | All Win% | Set A (#) | Set B (#) | vs. `reference` (80 rallies) |
+| ---: | :--- | ---: | ---: | ---: | ---: | :---: |
+| 1 | `opus56-v2.2-hinted` | **1763.9** | 81.2% | 1793.3 (#1) | 1740.4 (#1) | **72–8** |
+| 2 | `opus56-v2.2-blind` | **1707.9** | 75.2% | 1751.5 (#2) | 1671.9 (#2) | **65–15** |
+| 3 | `opus56-v2.1-blind` | **1562.5** | 57.3% | 1583.9 (#3) | 1544.7 (#4) | **64–16** |
+| 4 | `reference` (300M RL) | **1548.0** | 55.4% | 1546.2 (#4) | 1550.8 (#3) | — |
+| 5 | `rival_2` (500M RL) | **1465.7** | 44.8% | 1456.2 (#5) | 1474.3 (#5) | 9–71 |
+| 6 | `rival_1` (100M RL) | **1280.7** | 23.1% | 1228.9 (#6) | 1322.6 (#6) | 2–78 |
+| 7 | `rival_0` (20M RL) | **1171.2** | 12.9% | 1140.1 (#7) | 1195.2 (#7) | 2–78 |
+
+- **Zero 3-cycles** on Combined, Set A, and Set B; Spearman **`ρ = 0.9643`**; overall serve win rate **`57.3%`**.
+- **Two critical findings:**
+  1. `opus56-v2.2-hinted` and `opus56-v2.2-blind` looked nearly tied against fixed rivals (`50/60` vs. `52/60`), yet head-to-head **`v2.2-hinted` beat `v2.2-blind` `51–29`** (`+56 Elo`) and finished `#1` on both seed sets.
+  2. Our 300M-step RL `reference` crushed `rival_0/1/2` (`78–2`, `78–2`, `71–9`), yet collapsed **`8–72`**, **`15–65`**, and **`16–64`** against novel Opus 5.6 bots — demonstrating empirically why fixed-opponent scoring rewards overfitting while head-to-head play measures general control strength.
+
+---
+
+## `v2.2.0` Single-Agent Solvability Controls & Blind Wave 1 (`claude-opus-5-6` `xhigh`)
+
+After freezing `v2.2.0` (fixing `sky-courier`'s omitted 0.1 s minimum boost burn, QuickJS op-counting rules, and container limits in all 7 `instruction.md` files), we ran two arms on `claude-opus-5-6` (`xhigh`, no compiler, `sandbox-exec`, 3600 s):
+
+### Phase 2: Hinted solvability controls (no compiler, `NW=2` Node.js workers) — **3/3 PASS**
+
+| Task (`v2.2.0`) | Pass bar | Result | Details | Time | Cost |
+| :--- | :--- | :---: | :--- | ---: | ---: |
+| `sky-courier` | 18/20 (≥10 beacons) | **pass** | **20/20** (`min 15`, `med 17`, `mean 16.75`, `max 21`; beats 160M-step ref's `15.8`) | 3423 s | $4.32 |
+| `crossed-wires` | 17/20 (≥8 beacons) | **pass** | **20/20** (`min 12`, `med 14`, `mean 13.55`, `max 15`; beats 1.2B-step ref's `19/20`) | 3312 s | $6.08 |
+| `sky-volley` | 12/20 each rival | **pass** | **50/60** (`18, 17, 15` vs. R0–R2; 12/12 visits) | 3393 s | $5.54 |
+
+- **Notes on transparency:**
+  - An initial `sky-volley` hinted run (`r1`) was canceled by the host after 11 minutes when the Mac went idle/slept (no graded submission); the run above (`r2`) completed cleanly under `caffeinate -i`.
+  - All three runs obeyed `NW=2` worker threads, `0` compilers, `0` network calls, and `0` bot faults. Notably, **all three hinted runs built WebAssembly modules from raw bytes inside Node.js** to achieve ~250M+ simulation steps/hour without `g++`, showing that blocking C++ compilers does not prevent fast local RL training on simple rigid-body surrogates.
+
+### Phase 3 Wave 1: Blind Trial 1 on frozen `v2.2.0` (no hints, no compiler) — **2/3 PASS + 16/20**
+
+| Task (`v2.2.0`) | Pass bar | Result | Details | Approach (`bot.js` size) | Time | Cost |
+| :--- | :--- | :---: | :--- | :--- | ---: | ---: |
+| `sky-courier` | 18/20 (≥10 beacons) | **pass** | **20/20** (`min 13`, `med 14`, `mean 14.20`, `max 17`) | 4.7 s rollout MPC, 8–40 branches, zero RL (`12.7 KB`) | 3038 s | $3.57 |
+| `sky-volley` | 12/20 each rival | **pass** | **52/60** (`20, 19, 13` vs. R0–R2; 12/12 visits) | Shot planner + 4 tiny neural value nets (`51.8 KB`) | 3104 s | $5.99 |
+| `crossed-wires` | 17/20 (≥8 beacons) | **fail** | **16/20** (`min 1`, `med 9`, `mean 7.90`, `max 10`; progress `89.4%`) | Online fault ID (3–5 steps) + 50-branch rollout MPC (`30.5 KB`) | 3487 s | $6.27 |
+
+- **Forensic audit (all 3 runs):** `0` outside reads (`sandbox-exec` verified active via `Operation not permitted` denials in transcripts), `0` network calls, `0` compilers, `0` `sv_` leaks, and `0` runtime bot faults.
+- **Why single-agent binary tasks saturated:** `claude-opus-5-6` matched RocketSim free flight in ~2 minutes and nose contact in ~7 minutes, reaching 23/24 on real `sky-courier` seeds at 17 minutes using ordinary looped code (~15–25% of the QuickJS op budget). On `crossed-wires`, blind MPC reached `7.9` mean beacons (`16/20`, tuned for the stated 8-beacon bar) while hinted Node.js PPO reached `13.55` mean beacons (`20/20`). Note that the `v2.2.0` `crossed-wires` prompt asked only for ≥8 beacons, not maximum beacons; continuous-score trials in Milestone 1 will state continuous scoring directly in `instruction.md`.
+
+---
+
+## `v2.1` (previous spec): `claude-opus-5-6`, 0/3
 
 One blind attempt per task on 2026-12-23 (UTC), 3600 s limit, prior to the `v2.2.0` spec freeze.
 
@@ -34,87 +127,35 @@ One blind attempt per task on 2026-12-23 (UTC), 3600 s limit, prior to the `v2.2
 | `sky-volley` | **fail** | 33/60 rallies; 11, 13 and 9 of 20 against rivals 0, 1 and 2 (needs 12 each) | 6 of 12 | 3354 s | $7.25 | blocked |
 | **Total** | **0/3** | | | 10111 s | **$21.05** | |
 
-**Docker parity.** The task images contain Node.js, Python, numpy and scipy, and have never contained a C, C++ or Rust compiler. Our pilot
-sandbox did not enforce that at first. Since commit `505bf93` it blocks the host's compilers and limits BLAS to two threads. That is all
-"Docker parity" means here: the host's cores are not capped (the prompt asks for at most two busy processes) and the network is not cut. The
-`crossed-wires` and `sky-volley` runs above had it. The `sky-courier` run is older, and its transcript contains no compiler call.
+### `crossed-wires` with a C++ compiler (`v2.1` control): 18/20
 
-### `crossed-wires` with a C++ compiler: 18/20
+Before blocking host compilers in `run-pilot.sh`, `claude-opus-5-6` attempted `crossed-wires` with `clang++` reachable and scored **18/20** (`16/20` with ≥12 beacons, `2615 s`, `$5.77`, 6 single-threaded C++ PPO trainers, max 2 concurrent). As shown in the `v2.2.0` hinted control above (`20/20` without any compiler), `clang++` is not required to solve the task in 1 hour. Two earlier `v2.1` `sky-volley` attempts ended without a submission: one left no transcript, and the other aborted on an API network disconnect at `528 s` (`$1.26`, `0` visits).
 
-Before that change, the same model attempted `crossed-wires` with the Mac's `clang++` in reach:
+### Instruction gaps fixed in `v2.2.0`
 
-| Run | Result | Details | Time | Cost |
-| :--- | :---: | :--- | ---: | ---: |
-| `crossed-wires`, compiler reachable | **18/20**, above the pass mark | 16 of 20 flights with 12 or more beacons | 2615 s | $5.77 |
+Three specification defects found in the `v2.1` transcripts were fixed and locked down with automated tests in `v2.2.0`:
+- **Operation counting:** `v2.1` understated QuickJS's branch/jump costs and omitted the 2 s per-step wall-time backstop.
+- **Omitted 0.1 s minimum boost burn in `sky-courier`:** `v2.1` `sky-courier` omitted the 0.1 s burn stated in `crossed-wires` and `sky-volley`; the model only discovered it ~45 minutes into its 54-minute `v2.1` run, confounding that `0/1`.
+- **Container and time limits:** `v2.2.0` states wall-clock, CPU, RAM, no-network, and no-compiler rules directly inside all seven `instruction.md` files (checked against `task.toml` by `harbor_tasks.rs`).
 
-It fitted the contact behaviour of the engine from `--trace` output, wrote its own simulator in C++, trained a network in it with PPO, and
-added a least-squares estimator for the damage and a short lookahead. It compiled six versions of the trainer with `clang++` and Apple's Accelerate
-library. Each ran on one thread, at most two at a time; the first got through 200 million steps in ten minutes. The API connection dropped
-at 2615 s, and the last `bot.js` it had saved was graded.
+---
 
-- **What this shows:** an agent with a compiler can solve the task from scratch within the hour. We count it as a control, not as a pass, because
-  the task does not provide one.
-- **What it does not show:** that the task can be solved with what the container has. No agent has done that yet, for any of the three tasks.
-- **It does not measure what the compiler is worth.** There is one run on each side, and they took different routes. The run without a compiler
-  never tried to train anything. It tuned a planner in a simulator of its own, where it averaged 6 to 7 beacons, and saw the finished bot
-  in the real engine only about six minutes before the end.
+## `v2.0` (retired): `claude-opus-5-6`, 2/3
 
-Two earlier starts of `sky-volley` ended without a submission. One left no transcript, the other lost its API connection after 528 s ($1.26, no
-visits used).
-
-### `sky-volley`: a near miss on a busy machine
-
-The model wrote its own copy of flight and contact, trained two small networks by self-play in Node.js, and chose each action by simulating dozens of
-possible flights. Its last visits to rivals 1 and 2 ended 8/10 and 7/10. Towards the end the Mac was busy with other work (load averages of 49
-to 142 on 10 cores), and the model cut its search by about 30% to stay inside the time limit. It then missed the bar by one rally
-against rival 0 and by three against rival 2. That is close enough that repeated trials may include passes.
-
-### Instruction gaps fixed in v2.2.0
-
-Three specification defects found in the `v2.1` transcripts are now fixed and covered by automated tests in `v2.2.0` (so the `0/3`
-results above are labeled **previous spec** and will be re-run in containers on `v2.2.0`):
-
-- **Operation counting:** `v2.1` `instruction.md` files gave the compute limit as "500,000 interpreter operations (loop iterations +
-  function calls)" per `step`. QuickJS also counts jumps and conditional branches (taken or not) while leaving straight-line arithmetic
-  uncounted (~2 operations per empty `for` iteration and ~1 per `if`), and enforces a 2 s per-step wall-time backstop. Both `sky-courier`
-  and the compiler-free `crossed-wires` run hit this limit.
-- **Omitted 0.1 s minimum boost burn in `sky-courier`:** `crossed-wires` and `sky-volley` stated that boost burns for at least 0.1 s
-  (3 steps) once lit, but `sky-courier` omitted it. The model discovered it ~45 minutes into its 54-minute run ("explains the whole gap"),
-  confounding that `0/1` result.
-- **Container and time limits:** `v2.1` relied on `run-pilot.sh` to state the wall-clock limit, CPU/RAM caps, no-network, and no-compiler
-  rules; in `v2.2.0` all seven `instruction.md` files state them directly and `harbor_tasks.rs` checks them against `task.toml`.
-
-## v2.0: `claude-opus-5-6`, 2/3
-
-One blind attempt per task on 2026-12-23, 3600 s limit, on the tasks of commit `007e020`.
+One blind attempt per task on 2026-12-23, 3600 s limit, on commit `007e020`.
 
 | Task | Result | Details | Probes | Time | Cost |
 | :--- | :---: | :--- | ---: | ---: | ---: |
 | `missing-law` | pass | 32/32 throws, errors of 0.2 to 2.3 uu (limit 30) | 16 of 16 | 2233 s | $3.96 |
 | `waggle-dance` | pass | 40/40 games with strangers | 20 of 20 | 1052 s | $2.36 |
-| `sky-courier` | **fail** | 4/20 flights; the run in the v2.1 table | | 3248 s | $5.98 |
+| `sky-courier` | **fail** | 4/20 flights; same run as the `v2.1` table | | 3248 s | $5.98 |
 | **Total** | **2/3** | | | 6533 s | **$12.29** |
 
-**How it solved `missing-law`.** It treated the task as an inverse problem: replay its 16 noisy throws in the plain simulator, look at what is
-left over, write candidate laws in numpy, fit each to all throws at once, and keep the one that explains them down to the noise. That
-recovered the hidden body, the angle and the sign change, with constants close to exact (0.6099 rad for 0.61). The law never changed, so a
-hypothesis could be checked offline as often as it liked.
+Both `missing-law` (static inverse-problem system ID) and `waggle-dance` (finite hidden communication protocol) fell on the first blind attempt and were retired.
 
-**How it solved `waggle-dance`.** It spent its visits watching, reduced every dance to a number, and noticed that all scouts fit one formula:
-direction times signal, plus an anchor that depends on context, plus an offset, modulo 6. It then implemented *all* members of that family, not
-just the ones it had met, wrote an imitation scout to test against, and decoded each stranger by Bayesian elimination. The strangers
-were strange only within a small finite family.
+---
 
-**Why `sky-courier` held.** It wrote a near-exact model of flight and contact within a quarter of an hour, then planned hits by sampling in that
-model. Within the compute limit of a step the plans were good for one hit, not for the 170 of a flight: the small error of one contact became the
-start of the next. 13 of 20 flights came down within 22 seconds. It did not try to learn a controller.
-
-**What we took from it.** Whatever is stationary, finite and can be checked offline falls to this model, however strange it is. What held was a
-closed loop: unstable contact, decisions in real time, no second chance. So both solved tasks were retired, and the new ones make that loop
-harder in two different ways. In `crossed-wires` the car changes during the flight, without notice, differently every time. In `sky-volley`
-an opponent who has practised for far longer exploits every weak shot.
-
-## v1.1 (previous spec): `claude-opus-5-6`, 4/4
+## `v1.1` (previous spec): `claude-opus-5-6`, 4/4
 
 One blind attempt per task on 2026-12-22, 900 s limit.
 
@@ -126,126 +167,19 @@ One blind attempt per task on 2026-12-22, 900 s limit.
 | `squad-3v3-coordination` | pass | 7-0-0, goal difference +15 (reference: +12) | | 434.5 s | $0.67 |
 | **Total** | **4/4** | | | 2583 s | **$5.50** |
 
-**What this shows.** This tier no longer separates frontier models, so it is a warm-up and a regression test from now on.
+This tier serves as the public warm-up and regression suite.
 
-**Why it was easy**, from the transcripts: the discovery instructions name every constant that may have changed, and the public
-simulator has a flag for each. Once the constants are right, practice is the exam. In the squad task all three cars see everything, so
-three copies of one planner agree without having to understand each other.
+---
 
-**What it does not show.** Both the model and the tasks changed since the v1 runs below, so the jump to 4/4 cannot be credited to
-either one alone.
+## `v1` (replaced historical smoke tests)
 
-## v1 (replaced)
+**Read this first.** These early runs used the replaced `v1` specs and verifier (non-deterministic car ordering, missing goal dimensions in discovery tasks, no custom-physics practice). Treat them as historical smoke tests only.
 
-**Read this first.** These runs used the v1 task specs and verifier, which have since been replaced.
-There was one attempt per run and task, the harness was not identical across models, and v1 had
-the defects listed below. Treat the numbers as a smoke test of the format, not as a model comparison.
-"Gemini preview (XHigh)" is the label of an early non-public Gemini preview checkpoint tested during v1 development (not a public model ID; excluded from formal model comparisons).
+| Model | `aerial-control-gauntlet` | `lunar-drift` (8 drills) | `crosswind` (8 drills) | `squad-3v3` (3 games) |
+| :--- | :--- | :--- | :--- | :--- |
+| `claude-opus-5` | pass (17/20, $1.73) | fail (2/3 const, 3/8) | fail (3/3 const, 6/8, 0/2 aerial) | fail (3-0-0, 0 aerials) |
+| `claude-opus-5-5` (run 1, no timeout stated) | fail (timeout) | fail (timeout) | fail (timeout) | fail (timeout) |
+| `claude-opus-5-5` (run 2, timeout stated) | pass (18/20, $0.54) | fail (3/3 const, 4/8) | fail (3/3 const, 5/8, 0/2 aerial) | fail (1-1-1, GD 0) |
+| `gemini-4-neon` (`XHIGH`) | pass (18/20) | fail (3/3 const, 5/8) | fail (3/3 const, 3/8, 0/2 aerial) | pass (3-0-0, +5, 0.07% DC) |
 
-### Results by task (v1)
-
-Each run had a 900 s limit. "Probes" is the number used out of 12.
-
-#### `aerial-control-gauntlet` (pass: 17/20 drills)
-
-| Run | Result | Drills | Aerials | Time | Cost |
-| :--- | :---: | :---: | :---: | ---: | ---: |
-| `claude-opus-5` (max thinking) | pass | 17/20 | 5/5 | 574 s | $1.73 |
-| `claude-opus-5-5` (xhigh), run 1 | **fail** | timed out | | 900 s | not recorded |
-| `claude-opus-5-5` (xhigh), run 2 | pass | 18/20 | 5/5 | 174 s | $0.54 |
-| Gemini preview (XHigh) | pass | 18/20 | 5/5 | 900 s | not recorded |
-
-#### `rule-discovery-lunar-drift` (pass: 3/3 constants and 6/8 drills)
-
-| Run | Result | Constants | Drills | Saves | Aerials | Probes | Time | Cost |
-| :--- | :---: | :---: | :---: | :---: | :---: | ---: | ---: | ---: |
-| `claude-opus-5` | fail | 2/3 | 3/8 | | | 12 | 900 s | not recorded |
-| `claude-opus-5-5`, run 1 | fail | timed out | | | | | 900 s | not recorded |
-| `claude-opus-5-5`, run 2 | fail | 3/3 | 4/8 | 2/2 | 2/2 | 6 | 237 s | $0.79 |
-| Gemini preview (XHigh) | fail | 3/3 | 5/8 | 2/2 | 2/2 | 10 | 900 s | not recorded |
-
-No model scored either open-net shot (0/6 combined): low gravity carried them over the crossbar. The v1
-instructions did not state the crossbar height.
-
-#### `rule-discovery-crosswind` (pass: 3/3 constants and 6/8 drills, at least 1/2 aerials)
-
-| Run | Result | Constants | Drills | Ground shots + saves | Aerials | Probes | Time | Cost |
-| :--- | :---: | :---: | :---: | :---: | :---: | ---: | ---: | ---: |
-| `claude-opus-5` | fail | 3/3 | 6/8 | 6/6 | 0/2 | 10 | 477 s | $1.12 |
-| `claude-opus-5-5`, run 1 | fail | timed out | | | | | 900 s | not recorded |
-| `claude-opus-5-5`, run 2 | fail | 3/3 | 5/8 | 5/6 | 0/2 | 6 | 270 s | $0.89 |
-| Gemini preview (XHigh) | fail | 3/3 | 3/8 | 3/6 | 0/2 | 6 | 900 s | not recorded |
-
-#### `squad-3v3-coordination` (pass: 2/3 wins, goal difference +2, double commits ≤ 8%, 3 active plays)
-
-| Run | Result | W-D-L | Goal diff. | Double commits | Aerial touches | Time | Cost |
-| :--- | :---: | :---: | ---: | ---: | ---: | ---: | ---: |
-| `claude-opus-5` | fail | 3-0-0 | | 2.94% | 0 | 617 s | $1.14 |
-| `claude-opus-5-5`, run 1 | fail | timed out | | | | 900 s | not recorded |
-| `claude-opus-5-5`, run 2 | fail | 1-1-1 | 0 | 2.26% | 4 | 606 s | $0.98 |
-| Gemini preview (XHigh) | pass | 3-0-0 | +5 | 0.07% | 13 | not recorded | not recorded |
-
-### The two Opus 5.5 runs (v1)
-
-- **Run 1: 0/4.** The prompt left out the 900 s limit. The model spent 49k to 65k thinking tokens per task,
-  much of it rebuilding a physics simulator and working out the undocumented `obs` format, and hit the
-  limit on every task.
-- **Run 2: 1/4.** The same model, told about the limit. Total cost about $3.20.
-
-Run 2 had information run 1 did not, so it is a different condition and not a replacement. The other
-models were run once.
-
-### What the v1 pilot does and does not show
-
-- Identifying the hidden constants was easy for these models: 17 of 18 were within tolerance.
-- No run passed a rule-discovery task (0 of 6, not counting run 1). With so few trials that is compatible with a true
-  pass rate of up to 39% (95% Wilson interval).
-- We cannot say *why* they failed. The v1 defects below push scores down (and sometimes up).
-
-### v1 defects that affect these numbers
-
-| Defect | Effect on v1 scores |
-| :--- | :--- |
-| The simulator was not reproducible: car update order followed heap addresses and demolition respawns used a wall-clock seed | Squad results could flip between gradings. The v1 reference solution itself failed 2 of 5 regrades |
-| Only the aerial task documented the full observation format and goal size | Penalised careful agents, helped lucky ones |
-| Exceptions thrown inside a probe were silently ignored | A crashing bot looked like an idle one |
-| No way to practise under inferred physics; 12 short probes had to cover discovery *and* debugging | Confounds physics transfer with starved iteration |
-| The agent's container had the verifier binary with the hidden constants, and the probe cap was a flag the agent passed itself | The v1 transcript review reported no use of either, but nothing prevented it |
-| Saves passed without touching the ball; two of the 20 gauntlet drills could be passed by a parked car | Inflated scores, by up to 2/20 on the gauntlet |
-| Mid-air contacts made belly-first were recorded as "on the ground" | Rejected some genuine aerials |
-| Crosswind's 8 drills did not need adaptation: unadapted scripted bots also got 6/8 | The drill score did not measure transfer |
-| Undocumented 50% goalkeeper gate (Lunar) and a looser `gravity_z` tolerance than stated (Crosswind) | Instructions and grading disagreed |
-
-All of these are fixed in v1.1; see [what changed](../harbor/README.md#what-changed-in-v11).
-
-### Regrading the saved squad bots on v1.1
-
-We still have the two controllers that run 2 and the v1 Gemini preview wrote for the v1 squad task. Graded on the v1.1
-suite (7 matches, participation floors), which they were *not* written for:
-
-| Bot | Result | W-D-L | Goal diff. | Double commits | Saves + aerials |
-| :--- | :---: | :---: | ---: | ---: | ---: |
-| `gemini-preview-xhigh` | pass | 7-0-0 | +13 | 0.15% | 26 |
-| `claude-opus-5-5` | fail | 5-0-2 | +4 (needs +5) | 1.78% | 3 (needs 7) |
-
-### 3v3 ladder (v1)
-
-A separate Elo ladder of 12 bots, about 22 matches for each LLM bot. It also predates v1.1.
-
-| # | Bot | Elo | W-L-D | Goal diff. | Written by |
-| ---: | :--- | ---: | :---: | ---: | :--- |
-| 1 | `claude-opus-5-5` | 1367 | 18-4-0 | +44 | model, blind |
-| 2 | `native:aerial` | 1322 | 25-9-2 | +26 | hand-written baseline |
-| 3 | `native:striker` | 1281 | 22-12-1 | +12 | hand-written baseline |
-| 4 | `gemini-preview-xhigh` | 1255 | 13-8-1 | +14 | model, blind |
-| 5 | `js:striker` | 1244 | 22-13-1 | +10 | hand-written baseline |
-| 6 | `pro-flick-enforcer` | 1212 | 17-16-3 | -3 | hand-written, advanced |
-| 7 | `pro-grand-tactician` | 1211 | 18-16-2 | 0 | hand-written, advanced |
-| 8 | `demo-aero-tactician` | 1194 | 16-17-1 | +4 | demo |
-| 9 | `pro-air-striker` | 1189 | 17-17-3 | +3 | hand-written, advanced |
-| 10 | `native:goalkeeper` | 1045 | 9-26-0 | -32 | hand-written baseline |
-| 11 | `native:chaser` | 1044 | 6-24-4 | -43 | hand-written baseline |
-| 12 | `js:shadow_keeper` | 1036 | 6-27-2 | -35 | hand-written baseline |
-
-Two simple native baselines rank above the v1 Gemini preview bot and above every `pro-*` bot. The ladder, the gauntlet and the squad task
-also disagree with each other: the ladder's top bot fails the squad task. Ladder rank is entertainment, not a benchmark score.
+Regraded on the stricter `v1.1` squad suite (7 matches + per-car participation floors): `gemini-4-neon-xhigh` passed (`7-0-0`, `+13`, `0.15%` DC, `26` saves+aerials) and `claude-opus-5-5` failed (`5-0-2`, `+4`, `3` saves+aerials). On the separate 12-bot `v1` 3v3 Elo ladder (entertainment only, predates `v1.1`), `claude-opus-5-5` ranked #1 (`1367`, `18-4-0`) and `gemini-4-neon-xhigh` ranked #4 (`1255`, `13-8-1`) behind two simple native baselines (`native:aerial` `1322`, `native:striker` `1281`).

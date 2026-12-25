@@ -4,13 +4,13 @@ Seven [Harbor](https://harborframework.com) 0.30 tasks (`schema_version = "1.4"`
 score 1.0, and a submission that does nothing must score 0.0. This page covers what is graded, who can see what, how to
 verify and run the tasks, and how they were calibrated. For what models have scored, see [pilot results](../docs/PILOT_RESULTS.md).
 
-**Frontier tier (v2.2.0)**, 3600 s:
+**Frontier & league tasks (v2.2.0)**, 3600 s:
 
-| Task | Submission | Pass condition | Reference solution |
+| Task | Submission | Pass condition / continuous metric | Reference solution |
 | :--- | :--- | :--- | :--- |
-| [`sky-courier`](tasks/sky-courier/) | `bot.js` | 18/20 flights of 45 s with at least 10 beacons | 20/20, worst flight 14 beacons |
-| [`crossed-wires`](tasks/crossed-wires/) | `bot.js` | 17/20 flights of 45 s with at least 8 beacons, in a car that keeps breaking | 19/20, 13.5 beacons on average |
-| [`sky-volley`](tasks/sky-volley/) | `bot.js` | 12/20 rallies against each of three hidden rivals | 19, 18 and 18 of 20; 3 of 12 visits |
+| [`sky-volley`](tasks/sky-volley/) | `bot.js` | **League Elo** (head-to-head + RL anchors); binary bar: 12/20 rallies vs. each of 3 hidden rivals | 19, 18 and 18 of 20; 3 of 12 visits (note: overfits fixed rivals in head-to-head play) |
+| [`crossed-wires`](tasks/crossed-wires/) | `bot.js` | **Continuous mean beacons**; binary bar: 17/20 flights of 45 s with ≥8 beacons under unannounced breakdowns | 19/20, 13.5 beacons on average |
+| [`sky-courier`](tasks/sky-courier/) | `bot.js` | **Graduated diagnostic:** 18/20 flights of 45 s with ≥10 beacons (solved `20/20` blind by `claude-opus-5-6` on `v2.2.0`) | 20/20, worst flight 14 beacons |
 
 **Warm-up tier (v2.2.0)**, 900 s:
 
@@ -112,6 +112,17 @@ harbor/run-container-pilot.sh --arm blind --agent claude --model claude-opus-5-6
 `--internal` Docker network behind a logging HTTPS CONNECT allowlist proxy ([`pilot-proxy.py`](docker/pilot-proxy.py)) permitting only
 the chosen vendor's inference API, enforces `task.toml` CPU/RAM cgroups, and grades in the separate verifier container with `--replays`.
 
+**Reproduce the `sky-volley` league ratings:**
+
+```bash
+# Recompute Elo, ANOVA, pairwise Welch t-stats, Spearman rho, and 3-cycles from saved results (~0.1 s):
+python3 harbor/run-volley-league.py --recompute docs/league/twelve_player_results.json
+python3 harbor/run-volley-league.py --recompute docs/league/seven_player_results.json
+
+# Or re-run all 2,640 rallies from scratch against the committed league bots (~4-6 min on CPU):
+python3 harbor/run-volley-league.py --manifest docs/league/twelve_player_manifest.json --out /tmp/league12.json
+```
+
 **Without Docker (macOS sandbox, for quick local checks):**
 
 ```bash
@@ -141,11 +152,13 @@ So read the transcript of a pass before quoting it.
 A frontier task enters the tier only if the reference passes with a margin on cases that were *not* selected, and if submissions that lack
 one essential idea fail. "Fresh" cases below were drawn at random after the suites were fixed. Rows marked "blind" are single attempts at the
 task itself; all other rows are our own tests. (Staying in the tier takes repeated model trials as well, see the
-[proposal](KAGGLE_PROPOSAL.md#6-how-a-frontier-task-earns-its-place).)
+[proposal](KAGGLE_PROPOSAL.md#5-psychometric-acceptance-criteria-and-known-limitations).)
 
-All three ask for the same skill, balancing a ball on a flying car: alone, in a car that breaks, and against an opponent. We chose it because it
-is where the strongest model we tried failed ([transcript findings](../docs/PILOT_RESULTS.md#v20-claude-opus-5-6-23)). Every contact is unstable,
-errors add up over some 170 of them, and nothing can be looked up or checked offline and then simply replayed.
+All three tasks share the same core skill, balancing a ball on a flying car: alone (`sky-courier`), in a car that breaks (`crossed-wires`), and
+against an opponent (`sky-volley`). We chose this domain after `claude-opus-5-6` solved `missing-law` and `waggle-dance` on Trial 1
+([details](../docs/PILOT_RESULTS.md#v20-retired-claude-opus-5-6-23)). On frozen `v2.2.0`, `claude-opus-5-6` subsequently solved `sky-courier`
+(`20/20`) and `sky-volley` (`3/3` against fixed rivals) blind, motivating the pivot to head-to-head league Elo (`sky-volley`) and continuous
+fault-control scoring (`crossed-wires`).
 
 ### `sky-courier`: control through contact
 
@@ -154,20 +167,20 @@ The reference is a small neural network trained with reinforcement learning (PPO
 
 | Pilot | Mean beacons in 45 s | Runs with 10 or more |
 | :--- | ---: | ---: |
-| Reference | 15.8 | 20 / 20 graded, 447 / 450 fresh |
-| `claude-opus-5-6` (xhigh), blind, 54 minutes: a planner that samples hits in its own model of flight and contact | 4.6 | 4 / 20 graded |
-| Same network and training as the reference, in a simulator written from the published constants (it scores 12.5 in there) | 2.0 | 3 / 60 |
-| Predictive control (MPPI) with a hand-derived model of flight and contact | 0.6 | 0 / 40 |
-| Thrust-vector feedback, 22 gains tuned over 1,440 evaluations | 0.02 | 0 / 60 |
+| `claude-opus-5-6` (xhigh), `v2.2.0` hinted (no compiler, `NW=2` Node PPO) | 16.8 | 20 / 20 graded (min 15) |
+| Reference (160M-step PPO in RocketSim) | 15.8 | 20 / 20 graded, 447 / 450 fresh |
+| `claude-opus-5-6` (xhigh), `v2.2.0` blind (12.7 KB rollout MPC, zero RL) | 14.2 | 20 / 20 graded (min 13) |
+| `claude-opus-5-6` (xhigh), `v2.1` blind (confounded: omitted 0.1 s boost burn & op costs) | 4.6 | 4 / 20 graded |
+| Naive ablation: same network trained in an unfitted homemade simulator | 2.0 | 3 / 60 |
+| Naive ablation: hand-derived MPPI (`sampling_mpc.js`) | 0.6 | 0 / 40 |
+| Naive ablation: 22-gain thrust-vector feedback (`tuned_feedback.js`) | 0.02 | 0 / 60 |
 
-Free flight is easy to model exactly; contact is not, and a policy that is good at an approximate contact falls off the real one. On two
-cores `courier` delivers roughly 8 million simulation steps per hour, when the bot costs nothing. Our own from-scratch trainer, which needs
-no such detour, reached a greedy median of 6 beacons at 8.6 million steps, 11 at 17.2 million, and cleared the task bar (10th percentile at
-least 10 beacons) at 21.5 million steps.
-
-We do not claim that no other approach works, and one has. In `crossed-wires`, `claude-opus-5-6` with a C++ compiler fitted the contact from traces
-closely enough that a network trained in its own simulator passed on the real engine
-([details](../docs/PILOT_RESULTS.md#crossed-wires-with-a-c-compiler-1820)). The task images have no compiler, but they do have Node.js.
+Free flight is easy to model exactly; contact is harder, though `claude-opus-5-6` on `v2.2.0` fitted nose contact from `--trace`
+closely enough to clear `20/20` with *both* a pure-JS rollout MPC planner (blind, `14.2` mean beacons) and a Node.js PPO policy
+(hinted, `16.8` mean beacons, no compiler). On two cores `courier` delivers roughly 8 million simulation steps per hour when the bot
+costs nothing; our own from-scratch trainer reached a greedy median of 6 beacons at 8.6 million steps, 11 at 17.2 million, and
+cleared the task bar (10th percentile at least 10 beacons) at 21.5 million steps. Because `sky-courier` is now solved `20/20` blind
+on `v2.2.0`, it serves as a graduated control diagnostic rather than a frontier gate.
 
 ### `crossed-wires`: the same flight in a car that breaks
 
@@ -191,8 +204,10 @@ average. Its network was trained on 1.2 billion steps in breaking cars.
 | `sky-courier` bot of `claude-opus-5-6`, as it is or with the estimator | 1.0 | 0 / 20, 0 / 200 fresh |
 | Predictive control with the estimator | 0.4 | 0 / 20, 0 / 200 fresh |
 | Tuned feedback with the estimator | 0.02 | 0 / 20, 0 / 200 fresh |
-| `claude-opus-5-6` (xhigh), blind | 0.7 | 0 / 20 graded |
-| The same with a C++ compiler, which the task does not provide | 12.4 | 18 / 20 graded |
+| `claude-opus-5-6` (xhigh), `v2.2.0` hinted (no compiler, `NW=2` Node PPO) | 13.6 | 20 / 20 graded (min 12) |
+| `claude-opus-5-6` (xhigh), `v2.1` with a C++ compiler (control) | 12.4 | 18 / 20 graded |
+| `claude-opus-5-6` (xhigh), `v2.2.0` blind (online fault ID + rollout MPC) | 7.9 | 16 / 20 graded |
+| `claude-opus-5-6` (xhigh), `v2.1` blind (previous spec) | 0.7 | 0 / 20 graded |
 
 So a pilot needs both halves: the estimator alone does not save a good pilot of healthy cars, and the best network fails without a complete one. The pass mark is
 8 beacons instead of 10, and 17 runs instead of 18, because even the reference misses the mark in 3% of its flights, nearly always by a crash within
@@ -208,8 +223,12 @@ Share of rallies won, 200 fresh ones per rival (reference: 1000):
 | Player | Rival 0 | Rival 1 | Rival 2 | Graded, of 20 each |
 | :--- | ---: | ---: | ---: | :--- |
 | Needed | 60% | 60% | 60% | 12, 12, 12 |
-| Reference | 98% | 98% | 89% | 19, 18, 18 |
-| `claude-opus-5-6` (xhigh), blind | | | | 11, 13, 9 |
+| Reference (300M RL vs. rivals 0–2) | 98% | 98% | 89% | 19, 18, 18 *(loses 8–72 / 15–65 head-to-head to Opus 5.6)* |
+| `claude-opus-5-6` (xhigh), `v2.2.0` blind (3 trials) | | | | 20/19/13, 15/17/17, 15/16/15 (mean 49/60; **1728 Elo**) |
+| `claude-opus-5-6` (xhigh), `v2.2.0` hinted (no compiler) | | | | 18, 17, 15 (50/60; **1764 Elo** in 7-player RR) |
+| `gemini-4-neon` (XHIGH), `v2.2.0` blind (3 trials) | | | | 10/6/4, 10/9/4, 7/4/1 (mean 18.3/60; **1407 Elo**) |
+| `claude-opus-5-5` (xhigh), `v2.2.0` blind (3 trials) | | | | 8/2/0, 10/10/1, 2/1/0 (mean 11.3/60; **1304 Elo**) |
+| `claude-opus-5-6` (xhigh), `v2.1` blind (previous spec) | | | | 11, 13, 9 (33/60; **1563 Elo** in 7-player RR) |
 | Rival 1 itself | 84% | 47% | 14% | 16, 11, 1 |
 | Network that copies rival 2 from the 120 rallies one can watch | 40% | 34% | 22% | 8, 4, 4 |
 | `sky-courier` bot of `claude-opus-5-6` | 47% | 30% | 14% | 9, 4, 3 |
@@ -261,7 +280,7 @@ above are meant to absorb that. All seven references pass on arm64 macOS and on 
 ## What changed in v2.1
 
 - **Two tasks replaced.** `claude-opus-5-6` solved `missing-law` and `waggle-dance` on its first blind attempt
-  ([why](../docs/PILOT_RESULTS.md#v20-claude-opus-5-6-23)). They and their engine code are in the history at commit `007e020`.
+  ([why](../docs/PILOT_RESULTS.md#v20-retired-claude-opus-5-6-23)). They and their engine code are in the history at commit `007e020`.
   `crossed-wires` and `sky-volley` take their place. `sky-courier` is unchanged.
 - **Engine:** cars that break down in flight, a volleyball referee, and seeded random streams shared by all v2 games.
 - **Probe daemon:** serves visits to hidden rivals instead of throws and scouts.

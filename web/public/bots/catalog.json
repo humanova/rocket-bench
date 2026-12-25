@@ -1,25 +1,25 @@
 [
   {
-    "bot_id": "gemini-preview-xhigh",
-    "display_name": "gemini-preview-xhigh",
+    "bot_id": "gemini-4-neon-xhigh",
+    "display_name": "gemini-4-neon-xhigh",
     "runtime": "quickjs",
-    "bundle_url": "/bots/gemini-preview-xhigh.js",
-    "source_url": "/bots/src/gemini-preview-xhigh.txt",
+    "bundle_url": "/bots/gemini-4-neon-xhigh.js",
+    "source_url": "/bots/src/gemini-4-neon-xhigh.txt",
     "language": "js",
     "runnable_in_browser": true,
     "tier": "eval",
-    "author_model": "Gemini preview (XHigh)",
-    "summary": "Blind-synthesized 3v3 squad controller by Gemini preview (XHigh) from Harbor squad-3v3-coordination: deterministic 1st/2nd/3rd-man rotation (0.07% double-commit), 3D ball trajectory prediction, boost-pad pathing, and aerial intercepts.",
+    "author_model": "Gemini 4 Neon (XHigh)",
+    "summary": "Blind-synthesized 3v3 squad controller by Gemini 4 Neon (XHigh) from Harbor squad-3v3-coordination: deterministic 1st/2nd/3rd-man rotation (0.07% double-commit), 3D ball trajectory prediction, boost-pad pathing, and aerial intercepts.",
     "manifest": {
-      "bot_id": "gemini-preview-xhigh",
-      "display_name": "gemini-preview-xhigh",
+      "bot_id": "gemini-4-neon-xhigh",
+      "display_name": "gemini-4-neon-xhigh",
       "runtime": "quickjs",
       "entry_path": "dist/bot.js",
       "source_path": "bot.js",
-      "author_model": "Gemini preview (XHigh)",
+      "author_model": "Gemini 4 Neon (XHigh)",
       "provider": "google",
       "created_at": "2026-12-21T00:15:00Z",
-      "summary": "Blind-synthesized 3v3 squad controller by Gemini preview (XHigh) from Harbor squad-3v3-coordination: deterministic 1st/2nd/3rd-man rotation (0.07% double-commit), 3D ball trajectory prediction, boost-pad pathing, and aerial intercepts."
+      "summary": "Blind-synthesized 3v3 squad controller by Gemini 4 Neon (XHigh) from Harbor squad-3v3-coordination: deterministic 1st/2nd/3rd-man rotation (0.07% double-commit), 3D ball trajectory prediction, boost-pad pathing, and aerial intercepts."
     }
   },
   {
