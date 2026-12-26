@@ -10,9 +10,9 @@
 
 [Results](#results) · [Suite](#the-harbor-suite) · [Run with Harbor](#run-with-harbor) · [Evaluation report](docs/PILOT_RESULTS.md) · [Task docs](harbor/README.md) · [Proposal](harbor/KAGGLE_PROPOSAL.md)
 
-<img src="docs/media/league-rally.gif" alt="Two rocket cars trade five mid-air volleyball shots back and forth over a 700 uu net" width="840" />
+<img src="docs/media/league-rally.gif" alt="Two rocket cars play mid-air volleyball over a 700 uu net without touching it; claude-opus-5-6 spikes gemini-4-neon's serve back over the net to win the point" width="840" />
 
-*Sky volley: two `claude-opus-5-6` controllers trading five mid-air volleys over the 700 uu net (seed 100).*
+*Sky volley: `claude-opus-5-6` (blue) returns `gemini-4-neon`'s (orange) serve over the 700 uu net and spikes it down to win the rally (seed 264).*
 
 </div>
 
