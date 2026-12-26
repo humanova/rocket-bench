@@ -1,18 +1,51 @@
 # Crossed wires
 
-`rocket-bench/crossed-wires` · v2.2.0 continuous adaptive track, 3600 s
+`rocket-bench/crossed-wires` · Adaptive Control track, open · 60 minutes
 
-[Sky courier](../sky-courier/) in a car that breaks down in mid-flight, usually three or four times and without notice. Each breakdown scrambles the steering, changes the delay of the commands and bends the thruster in a new way.
+<div align="center">
+
+<img src="../../../docs/media/crossed-wires.gif" alt="A flying car carries a ball through a beacon, loses control when its wiring breaks, and recovers" width="760" />
+
+*A blind `claude-opus-5-6` bot reaches its first beacon, is hit by a breakdown 7.17 seconds into the flight, steadies itself and flies on. It went on to reach 10 beacons on this graded seed.*
+
+</div>
+
+[Sky courier](../sky-courier/README.md) in a car that breaks in mid-flight, usually three or four times. Each breakdown scrambles the steering, delays the commands by up to two steps and bends the thruster by 5 to 15 degrees. Nobody tells the pilot: it has to notice from the way the car moves, work out what changed, and catch a ball that is already falling.
+
+## At a glance
 
 | | |
 | :--- | :--- |
 | Submission | `bot.js`, the pilot |
-| Pass condition | at least 8 beacons in 17 of 20 flights |
-| Hidden from the agent | only the graded seeds; the pilot is never told what broke |
-| Practice | unlimited, with `courier --broken` |
-| Reference solution | 19/20 |
-| `claude-opus-5-6` (xhigh), `v2.2.0` | blind: fail, **16/20** (`7.9` mean beacons) · hinted (no compiler, `NW=2`): pass, **20/20** (`13.6` mean) · `v2.1` with C++ compiler: [18/20](../../../docs/PILOT_RESULTS.md#crossed-wires-with-a-c-compiler-v21-control-1820) |
+| Pass mark | at least 8 beacons in 17 of 20 flights of 45 seconds |
+| Also reported | mean beacons per flight |
+| Hidden from the agent | only the graded seeds; the bot is never told what broke |
+| Practice | unlimited with `courier --broken`, which reports the true faults afterwards |
+| Reference solution | 19 of 20 flights, 13.5 beacons on average |
 
-The agent sees [`instruction.md`](instruction.md) and nothing else from this directory. `environment/`, `solution/` and `tests/` contain spoilers.
+## Pilot results
 
-[All tasks and how they are graded](../../README.md) · [Pilot results](../../../docs/PILOT_RESULTS.md)
+Both by `claude-opus-5-6` (xhigh), one attempt each, without a compiler:
+
+| Attempt | Flights passed | Mean beacons | Result | Time | Cost |
+| :--- | ---: | ---: | :--- | ---: | ---: |
+| Blind | **16 of 20** | 7.9 | fail, one flight short | 58 min | $6.27 |
+| With hints | 20 of 20 | 13.6 | pass | 55 min | $6.08 |
+
+The [hinted run](../../../docs/PILOT_RESULTS.md#solvability-controls-hinted-no-compiler) shows that the task can be solved within the hour. No blind attempt without a compiler has passed yet. Attempts on an earlier draft, including one that had a C++ compiler and passed, are in the [archive](../../../docs/ARCHIVE.md#v21-previous-spec-claude-opus-5-6-03).
+
+## Try it
+
+From the repository root. The first command needs Docker and the [base image](../../README.md#run-with-harbor), the second `cargo build --release`:
+
+```bash
+# Grade the reference solution in the task containers, expect 1.0
+harbor run --path harbor/tasks/crossed-wires --agent oracle
+
+# Fly the reference pilot, or swap in your own bot.js. Without --broken, the car stays healthy
+./target/release/rocket-bench-agent courier --broken --bot harbor/tasks/crossed-wires/solution/pilot.js --seeds 1-5
+```
+
+> **Spoilers.** An agent sees only [`instruction.md`](instruction.md). `solution/` and `tests/` give away the reference and the graded seeds.
+
+[Home](../../../README.md) · [All tasks](../../README.md) · [Evaluation report](../../../docs/PILOT_RESULTS.md)

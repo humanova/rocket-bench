@@ -1,0 +1,143 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="450" viewBox="0 0 1120 450" role="img" aria-label="rocket-bench benchmark overview: Sky Volley League Elo ladder and 7-task score vs API cost">
+  <defs>
+    <style>
+      .bg { fill: #ffffff; stroke: #e2e8f0; stroke-width: 1.5; }
+      .panel-title { font: 700 15px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .panel-sub { font: 400 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #64748b; }
+      .axis-label { font: 600 11px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #475569; }
+      .tick { font: 500 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #64748b; }
+      .row-label { font: 600 11.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #0f172a; }
+      .row-sub { font: 400 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #64748b; }
+      .val-bold { font: 700 12px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #0f172a; }
+      .anchor-lbl { font: 600 10px ui-monospace, SFMono-Regular, Menlo, monospace; fill: #475569; }
+      .grid { stroke: #f1f5f9; stroke-width: 1; }
+      .axis { stroke: #cbd5e1; stroke-width: 1.2; }
+      .anchor-line { stroke: #94a3b8; stroke-width: 1.3; stroke-dasharray: 4 3; }
+      .leader { stroke: #cbd5e1; stroke-width: 1; }
+      .foot { font: 400 10.5px -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; fill: #64748b; }
+    </style>
+  </defs>
+  <rect x="1" y="1" width="1118" height="448" rx="12" class="bg" />
+  <line x1="556" y1="24" x2="556" y2="404" stroke="#e2e8f0" stroke-width="1" />
+  <text x="28" y="38" class="panel-title">Sky Volley League — Bradley-Terry Elo</text>
+  <text x="28" y="55" class="panel-sub">3 blind 60-min trials per model + 3 RL anchors · 2,640 rallies · ρ = 0.993 · 0/220 cycles</text>
+  <line x1="177.7" y1="98" x2="177.7" y2="358" class="grid" />
+  <text x="177.7" y="374" text-anchor="middle" class="tick">1200</text>
+  <line x1="229.1" y1="98" x2="229.1" y2="358" class="grid" />
+  <text x="229.1" y="374" text-anchor="middle" class="tick">1300</text>
+  <line x1="280.6" y1="98" x2="280.6" y2="358" class="grid" />
+  <text x="280.6" y="374" text-anchor="middle" class="tick">1400</text>
+  <line x1="332.0" y1="98" x2="332.0" y2="358" class="grid" />
+  <text x="332.0" y="374" text-anchor="middle" class="tick">1500</text>
+  <line x1="383.4" y1="98" x2="383.4" y2="358" class="grid" />
+  <text x="383.4" y="374" text-anchor="middle" class="tick">1600</text>
+  <line x1="434.9" y1="98" x2="434.9" y2="358" class="grid" />
+  <text x="434.9" y="374" text-anchor="middle" class="tick">1700</text>
+  <line x1="486.3" y1="98" x2="486.3" y2="358" class="grid" />
+  <text x="486.3" y="374" text-anchor="middle" class="tick">1800</text>
+  <line x1="152" y1="358" x2="512" y2="358" class="axis" />
+  <text x="332.0" y="393" text-anchor="middle" class="axis-label">Bradley-Terry Elo (mean bar + individual trial dots)</text>
+  <line x1="289.3" y1="94" x2="289.3" y2="358" class="anchor-line" />
+  <rect x="260.3" y="74" width="54" height="17" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="0.9" />
+  <text x="287.3" y="85.5" text-anchor="middle" class="anchor-lbl">RL 20M</text>
+  <line x1="357.8" y1="94" x2="357.8" y2="358" class="anchor-line" />
+  <rect x="330.8" y="74" width="54" height="17" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="0.9" />
+  <text x="357.8" y="85.5" text-anchor="middle" class="anchor-lbl">RL 100M</text>
+  <line x1="444.4" y1="94" x2="444.4" y2="358" class="anchor-line" />
+  <rect x="419.4" y="74" width="54" height="17" rx="4" fill="#f1f5f9" stroke="#cbd5e1" stroke-width="0.9" />
+  <text x="446.4" y="85.5" text-anchor="middle" class="anchor-lbl">RL 500M</text>
+  <text x="142" y="149" text-anchor="end" class="row-label">claude-opus-5-6</text>
+  <text x="142" y="164" text-anchor="end" class="row-sub">xhigh · $6.77 avg</text>
+  <rect x="152" y="138.0" width="297.2" height="28" rx="5" fill="#dbeafe" stroke="#0066ff" stroke-width="1.5" />
+  <line x1="418.8" y1="152" x2="475.1" y2="152" stroke="#0066ff" stroke-width="2.2" />
+  <circle cx="418.8" cy="152" r="4.5" fill="#0066ff" stroke="#ffffff" stroke-width="1.4" />
+  <circle cx="453.8" cy="152" r="4.5" fill="#0066ff" stroke="#ffffff" stroke-width="1.4" />
+  <circle cx="475.1" cy="152" r="4.5" fill="#0066ff" stroke="#ffffff" stroke-width="1.4" />
+  <text x="484.1" y="156" class="val-bold">1728</text>
+  <text x="142" y="227" text-anchor="end" class="row-label">gemini-4-neon*</text>
+  <text x="142" y="242" text-anchor="end" class="row-sub">XHIGH · Antigravity</text>
+  <rect x="152" y="216.0" width="132.0" height="28" rx="5" fill="#ffedd5" stroke="#ff5a00" stroke-width="1.5" />
+  <line x1="252.1" y1="230" x2="323.1" y2="230" stroke="#ff5a00" stroke-width="2.2" />
+  <circle cx="252.1" cy="230" r="4.5" fill="#ff5a00" stroke="#ffffff" stroke-width="1.4" />
+  <circle cx="276.8" cy="230" r="4.5" fill="#ff5a00" stroke="#ffffff" stroke-width="1.4" />
+  <circle cx="323.1" cy="230" r="4.5" fill="#ff5a00" stroke="#ffffff" stroke-width="1.4" />
+  <text x="332.1" y="234" class="val-bold">1407</text>
+  <text x="142" y="305" text-anchor="end" class="row-label">claude-opus-5-5†</text>
+  <text x="142" y="320" text-anchor="end" class="row-sub">xhigh · $4.69 avg</text>
+  <rect x="152" y="294.0" width="79.0" height="28" rx="5" fill="#e0e7ff" stroke="#6366f1" stroke-width="1.5" />
+  <line x1="177.7" y1="308" x2="263.1" y2="308" stroke="#6366f1" stroke-width="2.2" />
+  <circle cx="177.7" cy="308" r="4.5" fill="#6366f1" stroke="#ffffff" stroke-width="1.4" />
+  <circle cx="252.1" cy="308" r="4.5" fill="#6366f1" stroke="#ffffff" stroke-width="1.4" />
+  <circle cx="263.1" cy="308" r="4.5" fill="#6366f1" stroke="#ffffff" stroke-width="1.4" />
+  <text x="272.1" y="312" class="val-bold">1304</text>
+  <text x="582" y="38" class="panel-title">Full 7-Task Harbor Suite — Score vs. Solve Cost</text>
+  <text x="582" y="55" class="panel-sub">Blind claude-opus-5-6 (xhigh) · $22.11 total suite cost · bubble size = time limit</text>
+  <line x1="634" y1="335.7" x2="1086" y2="335.7" class="grid" />
+  <text x="626" y="339.2" text-anchor="end" class="tick">75%</text>
+  <line x1="634" y1="298.6" x2="1086" y2="298.6" class="grid" />
+  <text x="626" y="302.1" text-anchor="end" class="tick">80%</text>
+  <line x1="634" y1="261.4" x2="1086" y2="261.4" class="grid" />
+  <text x="626" y="264.9" text-anchor="end" class="tick">85%</text>
+  <line x1="634" y1="224.3" x2="1086" y2="224.3" class="grid" />
+  <text x="626" y="227.8" text-anchor="end" class="tick">90%</text>
+  <line x1="634" y1="187.1" x2="1086" y2="187.1" class="grid" />
+  <text x="626" y="190.6" text-anchor="end" class="tick">95%</text>
+  <line x1="634" y1="150.0" x2="1086" y2="150.0" class="grid" />
+  <text x="626" y="153.5" text-anchor="end" class="tick">100%</text>
+  <line x1="634.0" y1="98" x2="634.0" y2="358" class="grid" />
+  <text x="634.0" y="374" text-anchor="middle" class="tick">$0</text>
+  <line x1="694.3" y1="98" x2="694.3" y2="358" class="grid" />
+  <text x="694.3" y="374" text-anchor="middle" class="tick">$1</text>
+  <line x1="754.5" y1="98" x2="754.5" y2="358" class="grid" />
+  <text x="754.5" y="374" text-anchor="middle" class="tick">$2</text>
+  <line x1="814.8" y1="98" x2="814.8" y2="358" class="grid" />
+  <text x="814.8" y="374" text-anchor="middle" class="tick">$3</text>
+  <line x1="875.1" y1="98" x2="875.1" y2="358" class="grid" />
+  <text x="875.1" y="374" text-anchor="middle" class="tick">$4</text>
+  <line x1="935.3" y1="98" x2="935.3" y2="358" class="grid" />
+  <text x="935.3" y="374" text-anchor="middle" class="tick">$5</text>
+  <line x1="995.6" y1="98" x2="995.6" y2="358" class="grid" />
+  <text x="995.6" y="374" text-anchor="middle" class="tick">$6</text>
+  <line x1="1055.9" y1="98" x2="1055.9" y2="358" class="grid" />
+  <text x="1055.9" y="374" text-anchor="middle" class="tick">$7</text>
+  <line x1="634" y1="98" x2="634" y2="358" class="axis" />
+  <line x1="634" y1="358" x2="1086" y2="358" class="axis" />
+  <text x="860.0" y="393" text-anchor="middle" class="axis-label">API-Equivalent Solve Cost (USD, blind run)</text>
+  <text x="594" y="228.0" text-anchor="middle" transform="rotate(-90 594 228.0)" class="axis-label">Task Score / Win Rate</text>
+  <circle cx="639" cy="83" r="4.5" fill="#0066ff" />
+  <text x="648" y="86.5" class="anchor-lbl">League (60m)</text>
+  <circle cx="745" cy="83" r="4.5" fill="#dc2626" />
+  <text x="754" y="86.5" class="anchor-lbl">Adaptive (60m)</text>
+  <circle cx="865" cy="83" r="4.5" fill="#059669" />
+  <text x="874" y="86.5" class="anchor-lbl">Calibration (15m)</text>
+  <line x1="674.4" y1="150.0" x2="674.4" y2="132.0" class="leader" />
+  <circle cx="674.4" cy="150.0" r="6.5" fill="#059669" fill-opacity="0.90" stroke="#ffffff" stroke-width="1.8" />
+  <text x="640.0" y="114.0" text-anchor="start" class="row-label">3v3 squad</text>
+  <text x="640.0" y="126.5" text-anchor="start" class="row-sub">$0.67 · 100% · 7m</text>
+  <line x1="746.1" y1="150.0" x2="798.0" y2="131.0" class="leader" />
+  <circle cx="746.1" cy="150.0" r="6.5" fill="#059669" fill-opacity="0.90" stroke="#ffffff" stroke-width="1.8" />
+  <text x="816.0" y="114.0" text-anchor="middle" class="row-label">Aerial control</text>
+  <text x="816.0" y="126.5" text-anchor="middle" class="row-sub">$1.86 · 100% · 12m</text>
+  <line x1="731.6" y1="196.1" x2="750.0" y2="192.0" class="leader" />
+  <circle cx="731.6" cy="196.1" r="6.5" fill="#059669" fill-opacity="0.90" stroke="#ffffff" stroke-width="1.8" />
+  <text x="754.0" y="194.0" text-anchor="start" class="row-label">Lunar drift</text>
+  <text x="754.0" y="206.5" text-anchor="start" class="row-sub">$1.62 · 94% · 13m</text>
+  <circle cx="715.4" cy="242.9" r="6.5" fill="#059669" fill-opacity="0.90" stroke="#ffffff" stroke-width="1.8" />
+  <text x="732.0" y="246.0" text-anchor="start" class="row-label">Crosswind</text>
+  <text x="732.0" y="258.5" text-anchor="start" class="row-sub">$1.35 · 88% · 11m</text>
+  <line x1="849.2" y1="150.0" x2="870.0" y2="150.0" class="leader" />
+  <circle cx="849.2" cy="150.0" r="11.0" fill="#dc2626" fill-opacity="0.90" stroke="#ffffff" stroke-width="1.8" />
+  <text x="874.0" y="152.0" text-anchor="start" class="row-label">Sky courier</text>
+  <text x="874.0" y="164.5" text-anchor="start" class="row-sub">$3.57 · 100% · 51m</text>
+  <line x1="1042.0" y1="285.9" x2="1032.0" y2="244.0" class="leader" />
+  <circle cx="1042.0" cy="285.9" r="11.0" fill="#0066ff" fill-opacity="0.90" stroke="#ffffff" stroke-width="1.8" />
+  <text x="1028.0" y="246.0" text-anchor="end" class="row-label">Sky volley</text>
+  <text x="1028.0" y="258.5" text-anchor="end" class="row-sub">$6.77 · 82% · 53m</text>
+  <line x1="1011.9" y1="298.6" x2="989.0" y2="324.0" class="leader" />
+  <circle cx="1011.9" cy="298.6" r="11.0" fill="#ffffff" stroke="#dc2626" stroke-width="3" />
+  <circle cx="1011.9" cy="298.6" r="3.5" fill="#dc2626" />
+  <text x="985.0" y="326.0" text-anchor="end" class="row-label">Crossed wires (open)</text>
+  <text x="985.0" y="338.5" text-anchor="end" class="row-sub">$6.27 · 80% · 58m</text>
+  <line x1="24" y1="412" x2="1096" y2="412" stroke="#f1f5f9" stroke-width="1" />
+  <text x="28" y="433" class="foot">*Different harnesses (macOS sandbox vs. Antigravity subagents). †Two Opus 5.5 trials exited early at ~10 min. Hollow ring = below pass bar (16/20, bar 17/20). Full data: docs/PILOT_RESULTS.md.</text>
+</svg>

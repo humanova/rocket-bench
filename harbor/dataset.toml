@@ -5,7 +5,7 @@
 [dataset]
 name = "rocket-bench/cyber-physical-suite"
 version = "2.2.0"
-description = "Agents build the brain, a deterministic 120 Hz physics engine (RocketSim) is the judge. Three frontier tasks about one skill, juggling a ball in mid-air (alone, in a car that keeps breaking down, and against a trained rival), and four warm-up tasks."
+description = "Agents build the brain, a deterministic 120 Hz physics engine (RocketSim) is the judge. Seven tasks in three tracks: a League of bots playing volleyball in mid-air, Adaptive Control of a ball on a flying car, healthy or breaking down, and shorter Calibration tasks for aerial control, rule discovery and 3v3 teamwork."
 keywords = [
     "contact-rich-control",
     "adaptive-control",
@@ -20,7 +20,7 @@ keywords = [
 [[dataset.authors]]
 name = "rocket-bench"
 
-# v2: frontier tier
+# Adaptive Control track, 60 minutes
 
 [[tasks]]
 name = "rocket-bench/sky-courier"
@@ -30,11 +30,13 @@ path = "tasks/sky-courier"
 name = "rocket-bench/crossed-wires"
 path = "tasks/crossed-wires"
 
+# League track, 60 minutes
+
 [[tasks]]
 name = "rocket-bench/sky-volley"
 path = "tasks/sky-volley"
 
-# v1.1: public warm-up tier
+# Calibration track, 15 minutes
 
 [[tasks]]
 name = "rocket-bench/aerial-control-gauntlet"

@@ -78,7 +78,7 @@ fn fly(seed: u64, min_beacons: u32, broken: bool, bot: Box<dyn BotController>) -
     let score = |i: usize| (r.visits.iter().filter(|&&v| v <= trace.frames[i].t).count() as u16, 0);
     Ok(GradedCase {
         progress: (r.score as f32 / min_beacons.max(1) as f32).min(1.0),
-        replay: trace.to_replay("courier", &name, seed, &score),
+        replay: trace.to_replay(if broken { "crossed_wires" } else { "courier" }, &name, seed, &score),
         result: GauntletCaseResult {
             category: "courier".into(),
             name,

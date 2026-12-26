@@ -140,6 +140,11 @@ interface CinemaQueryParams {
   speed: number;
   rec: string | null;
   recSecs: number;
+  title: string | null;
+  subtitle: string | null;
+  blue: string | null;
+  orange: string | null;
+  faultSecs: number[];
 }
 
 function parseCinemaQuery(): CinemaQueryParams {
@@ -156,6 +161,11 @@ function parseCinemaQuery(): CinemaQueryParams {
       speed: DEFAULT_SPEED,
       rec: null,
       recSecs: 5.5,
+      title: null,
+      subtitle: null,
+      blue: null,
+      orange: null,
+      faultSecs: [],
     };
   }
   const sp = new URLSearchParams(window.location.search);
@@ -169,6 +179,12 @@ function parseCinemaQuery(): CinemaQueryParams {
   const rawPhys = sp.get("physics");
   const physics = enabled && rawPhys && rawPhys in PHYSICS_BADGE ? (rawPhys as PhysicsProfile) : null;
   const parsedSpeed = Number(sp.get("speed"));
+  const faultSecs = (sp.get("faultSecs") ?? "")
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0)
+    .map((s) => Number(s))
+    .filter((n) => Number.isFinite(n) && n >= 0);
   return {
     enabled,
     replay: sp.get("replay"),
@@ -181,6 +197,11 @@ function parseCinemaQuery(): CinemaQueryParams {
     speed: Number.isFinite(parsedSpeed) && parsedSpeed > 0 ? parsedSpeed : DEFAULT_SPEED,
     rec: sp.get("rec"),
     recSecs: Math.max(1.5, Number(sp.get("recSecs") ?? 5.5) || 5.5),
+    title: sp.get("title"),
+    subtitle: sp.get("subtitle"),
+    blue: sp.get("blue"),
+    orange: sp.get("orange"),
+    faultSecs,
   };
 }
 
@@ -382,16 +403,22 @@ export const App: React.FC = () => {
       }
       arena.setCinemaConfig(cinema.cam, { w: 1280, h: 720 }, (webglCanvas, visibleOverlays) => {
         if (rec && rec.isActive()) {
+          const hz = headerRef.current?.tick_rate_hz || 30;
+          const curSec = frameFloatRef.current / hz;
+          const faultActive = cinema.faultSecs.some((t) => curSec >= t && curSec <= t + 1.5);
           rec.pushFrame(webglCanvas, visibleOverlays, {
             showRolePills: cinema.plans !== "off",
             bannerText: bannerRef.current?.text ?? null,
             bannerTeam: bannerRef.current?.team,
-            blueName: headerRef.current?.blue_bot ?? "Blue",
-            orangeName: headerRef.current?.orange_bot ?? "Orange",
+            faultBanner: faultActive ? "WIRES CROSSED" : null,
+            blueName: cinema.blue ?? headerRef.current?.blue_bot ?? "Blue",
+            orangeName: cinema.orange ?? headerRef.current?.orange_bot ?? "Orange",
             scoreBlue: hudRef.current.scoreBlue,
             scoreOrange: hudRef.current.scoreOrange,
             mode: headerRef.current?.mode ?? "3v3",
-            physicsProfile: matchPhysics(headerRef.current),
+            cardTitle: cinema.title,
+            cardPill: cinema.subtitle,
+            physicsProfile: cinema.physics ?? matchPhysics(headerRef.current),
           });
         }
       });

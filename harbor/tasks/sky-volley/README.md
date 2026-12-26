@@ -1,18 +1,54 @@
 # Sky volley
 
-`rocket-bench/sky-volley` · v2.2.0 league benchmark, 3600 s
+`rocket-bench/sky-volley` · League track · 60 minutes
 
-Volleyball for two rocket cars, played entirely in mid-air over a 700 uu net, against three rivals that learned the game by self-play.
+<div align="center">
+
+<img src="../../../docs/media/league-rally.gif" alt="Two rocket cars play a ball over a net in mid-air; the blue car smashes the serve back past the orange car" width="760" />
+
+*A bot written by `claude-opus-5-6` (blue) returns the serve of a bot written by `gemini-4-neon` (orange) over the 700 uu net and wins the rally. A highlight from the league, seed 1014.*
+
+</div>
+
+Volleyball for two rocket cars, played entirely in mid-air. A car can only push the ball, can only steer its thrust by turning its whole body, and has less time for each return: the shot clock starts at 7 seconds and shrinks by half a second with every net crossing. The agent may visit three hidden rivals, trained by self-play, 12 times in total. The finished bots then also play each other for an Elo rating.
+
+## At a glance
 
 | | |
 | :--- | :--- |
 | Submission | `bot.js`, the player |
-| Fixed-rival pass condition | at least 12 of 20 rallies against each of the three rivals (league Elo is the primary continuous metric) |
-| Hidden from the agent | the rivals and the graded seeds |
-| Practice | unlimited against bots of your own, with `volley`; 12 visits to the rivals, with `probe` |
-| Reference solution | 19, 18 and 18 of 20 *(overfits fixed rivals in head-to-head play)* |
-| `v2.2.0` 12-player league (3 blind trials/model) | `claude-opus-5-6`: **1728 Elo** (3/3 pass, 49/60 mean) · `gemini-4-neon`: **1407 Elo** (0/3, 18.3/60) · `claude-opus-5-5`: **1304 Elo** (0/3, 11.3/60) |
+| Pass mark | 12 of 20 rallies against each of the three rivals |
+| Main metric | league Elo, from head-to-head play against other bots and the rivals |
+| Hidden from the agent | the rivals' code and the graded seeds |
+| Practice | unlimited against your own bots with `volley`; 12 visits of 10 rallies to the rivals with `probe` |
+| Reference solution | 19, 18 and 18 of 20, but it [loses to unfamiliar bots](../../../README.md#why-a-league) |
 
-The agent sees [`instruction.md`](instruction.md) and nothing else from this directory. `environment/`, `solution/` and `tests/` contain spoilers.
+## Pilot results
 
-[All tasks and how they are graded](../../README.md) · [Pilot results](../../../docs/PILOT_RESULTS.md)
+Means of three blind attempts per model:
+
+| Model | League Elo | Rallies vs. rivals (of 60) | Passed | Time | Cost |
+| :--- | ---: | ---: | ---: | ---: | ---: |
+| `claude-opus-5-6` (xhigh) | **1728** | 49.0 | 3 of 3 | 53 min | $6.77 |
+| `gemini-4-neon` (XHIGH) | **1407** | 18.3 | 0 of 3 | 60 min | subscription |
+| `claude-opus-5-5` (xhigh) | **1304** | 11.3 | 0 of 3 | 18 min | $4.69 |
+
+Claude and Gemini ran in different harnesses, the order of the lower two is not statistically resolved, and two Opus 5.5 attempts quit early. The prompt asked the models to beat the three rivals and did not mention a league. [Full league results](../../../docs/PILOT_RESULTS.md#sky-volley-league-12-player-cross-model-evaluation)
+
+## Try it
+
+From the repository root. The first command needs Docker and the [base image](../../README.md#run-with-harbor), the others `cargo build --release`:
+
+```bash
+# Grade the reference solution in the task containers, expect 1.0
+harbor run --path harbor/tasks/sky-volley --agent oracle
+
+# Two model-written bots, or swap in your own bot.js
+./target/release/rocket-bench-agent volley --bot docs/league/bots/opus56-t2.js --rival docs/league/bots/neon-t1.js --seeds 1001-1020
+# The same bot against the strongest rival
+./target/release/rocket-bench-agent volley --bot docs/league/bots/opus56-t2.js --rival harbor/tasks/sky-volley/environment/rival_2.js --seeds 1-20
+```
+
+> **Spoilers.** An agent sees only [`instruction.md`](instruction.md). `environment/`, `solution/` and `tests/` give away the rivals, the reference and the graded seeds.
+
+[Home](../../../README.md) · [All tasks](../../README.md) · [Evaluation report](../../../docs/PILOT_RESULTS.md)

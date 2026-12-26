@@ -5,12 +5,17 @@ export interface CinemaOverlayState {
   showRolePills: boolean;
   bannerText: string | null;
   bannerTeam?: Team;
+  /** Crimson alert flash (e.g. "WIRES CROSSED") drawn below the card when non-null. */
+  faultBanner?: string | null;
   blueName: string;
   orangeName: string;
   scoreBlue: number;
   scoreOrange: number;
-  /** "3v3" etc.; shown in the center pill of a standard-physics match. */
+  /** "3v3", "volley", "courier", "crossed_wires", "drill", etc. */
   mode: string;
+  /** Optional explicit card title / subtitle pill overrides for cinema captures. */
+  cardTitle?: string | null;
+  cardPill?: string | null;
   /** Physics the recorded match really ran under. */
   physicsProfile: PhysicsProfile;
 }
@@ -225,18 +230,20 @@ export class CinemaRecorder {
         : null;
     if (mutStyle) this.drawPhysicsLegend(mutStyle);
 
-    // Crisp solid team-colored event flash (GOAL! / PASS · AERIAL), just below the scoreboard
-    if (ui.bannerText) {
+    // Crisp solid event flash (GOAL! / WIRES CROSSED), just below the scoreboard
+    const activeBanner = ui.faultBanner ?? ui.bannerText;
+    if (activeBanner) {
       ctx.save();
       ctx.font = "800 22px system-ui, -apple-system, BlinkMacSystemFont, sans-serif";
-      const txt = ui.bannerText.toUpperCase();
+      const txt = activeBanner.toUpperCase();
       const tw = ctx.measureText(txt).width;
       const bw = tw + 46;
       const bh = 42;
       const bx = (this.width - bw) / 2;
       const by = BOARD_Y + BOARD_H + 12;
-      const bg =
-        ui.bannerTeam === "blue"
+      const bg = ui.faultBanner
+        ? "#dc2626"
+        : ui.bannerTeam === "blue"
           ? "#0066ff"
           : ui.bannerTeam === "orange"
             ? "#ff5a00"
@@ -280,22 +287,25 @@ export class CinemaRecorder {
     const ctx = this.ctx;
     const midY = BOARD_Y + BOARD_H / 2;
 
-    if (ui.mode === "courier") {
+    if (ui.mode === "courier" || ui.mode === "crossed_wires") {
+      const isBroken = ui.mode === "crossed_wires" || (ui.cardTitle?.toUpperCase().includes("CROSSED") ?? false);
       ctx.save();
       ctx.textBaseline = "middle";
-      const title = "SKY COURIER";
-      const pillText = "MID-AIR BEACON CARRY";
+      const title = ui.cardTitle ?? (isBroken ? "CROSSED WIRES" : "SKY COURIER");
+      const pillText = ui.cardPill ?? (isBroken ? "UNANNOUNCED BREAKDOWNS" : "MID-AIR BEACON CARRY");
+      const countText = `BEACONS ${ui.scoreBlue}`;
       ctx.font = NAME_FONT;
       const titleW = Math.ceil(ctx.measureText(title).width);
       ctx.font = PILL_FONT;
       const pillW = Math.ceil(ctx.measureText(pillText).width) + 22;
-      const boardW = 24 + titleW + 14 + pillW + 18;
+      const countW = Math.ceil(ctx.measureText(countText).width) + 22;
+      const boardW = 24 + titleW + 14 + pillW + 10 + countW + 18;
       const x = Math.round((this.width - boardW) / 2);
       this.drawCard(x, BOARD_Y, boardW, BOARD_H, 11);
       ctx.save();
       drawRoundedRect(ctx, x, BOARD_Y, boardW, BOARD_H, 11);
       ctx.clip();
-      ctx.fillStyle = "#10b981";
+      ctx.fillStyle = isBroken ? "#dc2626" : "#10b981";
       ctx.fillRect(x, BOARD_Y, 5, BOARD_H);
       ctx.restore();
       ctx.font = NAME_FONT;
@@ -304,12 +314,18 @@ export class CinemaRecorder {
       ctx.fillText(title, x + 18, midY + 1);
       const px = x + 18 + titleW + 14;
       drawRoundedRect(ctx, px, midY - 12, pillW, 24, 12);
-      ctx.fillStyle = "#d1fae5";
+      ctx.fillStyle = isBroken ? "#fee2e2" : "#d1fae5";
       ctx.fill();
       ctx.font = PILL_FONT;
-      ctx.fillStyle = "#047857";
+      ctx.fillStyle = isBroken ? "#b91c1c" : "#047857";
       ctx.textAlign = "center";
       ctx.fillText(pillText, px + pillW / 2, midY + 1);
+      const cx = px + pillW + 10;
+      drawRoundedRect(ctx, cx, midY - 12, countW, 24, 12);
+      ctx.fillStyle = "#eef2f7";
+      ctx.fill();
+      ctx.fillStyle = INK;
+      ctx.fillText(countText, cx + countW / 2, midY + 1);
       ctx.restore();
       return;
     }
@@ -318,10 +334,13 @@ export class CinemaRecorder {
       ctx.save();
       ctx.textBaseline = "middle";
       const rivalMatch = /^rival_(\d+)/i.exec(ui.blueName);
-      const leftName = "reference";
-      const rightName = rivalMatch ? `rival-${rivalMatch[1]}` : ui.orangeName !== "-" ? ui.orangeName : "self-play rival";
-      const pillText = "SKY VOLLEY · 700 uu NET";
+      const isPlaceholderPair = Boolean(rivalMatch) && (ui.orangeName === "-" || ui.orangeName === "Orange");
+      const rawLeft = isPlaceholderPair ? "reference" : ui.blueName;
+      const rawRight = isPlaceholderPair ? `rival-${rivalMatch![1]}` : ui.orangeName !== "-" ? ui.orangeName : "rival";
       ctx.font = NAME_FONT;
+      const leftName = fitText(ctx, rawLeft, MAX_NAME_W);
+      const rightName = fitText(ctx, rawRight, MAX_NAME_W);
+      const pillText = ui.cardPill ?? "SKY VOLLEY · 700 uu NET";
       const nameW = Math.ceil(Math.max(ctx.measureText(leftName).width, ctx.measureText(rightName).width));
       ctx.font = PILL_FONT;
       const pillW = Math.ceil(ctx.measureText(pillText).width) + 22;
@@ -360,7 +379,52 @@ export class CinemaRecorder {
       ui.physicsProfile === "lunar_drift" || ui.physicsProfile === "crosswind_gale"
         ? MUTATOR_STYLE[ui.physicsProfile]
         : null;
-    const pillText = style ? style.pill : ui.mode.toUpperCase();
+
+    if (ui.mode === "drill" || ui.orangeName === "-" || ui.cardTitle) {
+      ctx.save();
+      ctx.textBaseline = "middle";
+      const title = ui.cardTitle ?? (style ? style.legend.toUpperCase() : "AERIAL DRILL");
+      const pillText = ui.cardPill ?? (style ? style.pill : "SOLO DRILL");
+      const botLabel = ui.blueName && ui.blueName !== "Blue" && !/^drill_/i.test(ui.blueName) ? ui.blueName : null;
+      ctx.font = NAME_FONT;
+      const titleW = Math.ceil(ctx.measureText(title).width);
+      ctx.font = PILL_FONT;
+      const pillW = Math.ceil(ctx.measureText(pillText).width) + 22;
+      const botW = botLabel ? Math.ceil(ctx.measureText(botLabel).width) + 22 : 0;
+      const boardW = 24 + titleW + 14 + pillW + (botLabel ? 10 + botW : 0) + 18;
+      const x = Math.round((this.width - boardW) / 2);
+      this.drawCard(x, BOARD_Y, boardW, BOARD_H, 11);
+      ctx.save();
+      drawRoundedRect(ctx, x, BOARD_Y, boardW, BOARD_H, 11);
+      ctx.clip();
+      ctx.fillStyle = style ? style.accent : TEAM_COLOR.blue;
+      ctx.fillRect(x, BOARD_Y, 5, BOARD_H);
+      ctx.restore();
+      ctx.font = NAME_FONT;
+      ctx.fillStyle = INK;
+      ctx.textAlign = "left";
+      ctx.fillText(title, x + 18, midY + 1);
+      const px = x + 18 + titleW + 14;
+      drawRoundedRect(ctx, px, midY - 12, pillW, 24, 12);
+      ctx.fillStyle = style ? style.tint : "#dbeafe";
+      ctx.fill();
+      ctx.font = PILL_FONT;
+      ctx.fillStyle = style ? style.ink : "#1d4ed8";
+      ctx.textAlign = "center";
+      ctx.fillText(pillText, px + pillW / 2, midY + 1);
+      if (botLabel) {
+        const bx = px + pillW + 10;
+        drawRoundedRect(ctx, bx, midY - 12, botW, 24, 12);
+        ctx.fillStyle = "#eef2f7";
+        ctx.fill();
+        ctx.fillStyle = INK;
+        ctx.fillText(botLabel, bx + botW / 2, midY + 1);
+      }
+      ctx.restore();
+      return;
+    }
+
+    const pillText = ui.cardPill ?? (style ? style.pill : ui.mode.toUpperCase());
 
     ctx.save();
     ctx.textBaseline = "middle";

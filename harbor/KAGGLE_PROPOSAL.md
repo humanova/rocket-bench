@@ -66,7 +66,7 @@ We ran **3 independent blind 3600 s trials** on frozen `v2.2.0` `sky-volley` for
 
 On `crossed-wires` (unannounced mid-flight crossed wiring, 0–2 step command lag, and 5–15° bent thruster every 9–14 s), blind `claude-opus-5-6` missed the binary 17/20 gate (`16/20`, `7.90` mean beacons, tuned for the stated 8-beacon threshold), whereas hinted Node.js PPO scored `20/20` (`13.55` mean beacons, matching our 1.2B-step RL reference's `13.5`). Scoring continuous mean beacons and survival (and telling models upfront that higher beacon counts raise their score) eliminates brittle pass/fail cliffs.
 
-Full per-trial breakdowns, aborted runs, and historical `v1`/`v2.0`/`v2.1` results are in [docs/PILOT_RESULTS.md](../docs/PILOT_RESULTS.md).
+Full per-trial breakdowns are in [docs/PILOT_RESULTS.md](../docs/PILOT_RESULTS.md); aborted runs and historical `v1`/`v1.1`/`v2.0`/`v2.1` results are in [docs/ARCHIVE.md](../docs/ARCHIVE.md).
 
 ---
 
