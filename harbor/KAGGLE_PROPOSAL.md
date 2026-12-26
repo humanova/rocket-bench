@@ -107,7 +107,7 @@ An adversarial review of `v1` exposed isolation and grading flaws; all were fixe
 | Replays required regrading; broken submissions looked like infra errors | All 7 `tests/test.sh` pre-write `0.0`, catch load/runtime faults as `0.0` with `diagnostics.json`, and pass `--replays` | `verify-local.sh` (93 checks) verifies broken submissions score `0.0` and frontier oracles emit all replays |
 | Pilot network isolation | [`harbor/run-container-pilot.sh`](run-container-pilot.sh) runs agents on an `--internal` (zero-route) Docker network behind a logging HTTPS CONNECT allowlist proxy ([`pilot-proxy.py`](docker/pilot-proxy.py)) | Proxy self-test + live preflight assert direct internet fails, non-inference HTTPS returns `403`, and `0` compilers exist |
 
-**Verified on `linux/amd64`:** CI runs build all 7 task images on `linux/amd64`, verify isolation and probe budgets, and pass `harbor run` (`oracle = 1.0`, `nop = 0.0`, 7/7); tag `v2.2.0` (`1b18b0a`) passed green in run [`51521961719`](https://github.com/humanova/rocket-bench/actions/runs/51521961719), and CI re-runs on the HEAD commit of this proposal. External red-team testing is budgeted in milestone 2.
+**Verified on `linux/amd64`:** CI runs build all 7 task images on `linux/amd64`, verify isolation and probe budgets, and pass `harbor run` (`oracle = 1.0`, `nop = 0.0`, 7/7); tag `v2.2.0` (`4bb78ef`) passed green in run [`51521961719`](https://github.com/humanova/rocket-bench/actions/runs/51521961719), and CI re-runs on the HEAD commit of this proposal. External red-team testing is budgeted in milestone 2.
 
 ---
 

@@ -201,7 +201,7 @@ function netPanel(w: number, h: number): THREE.PlaneGeometry {
 }
 
 export type PlanVisibilityMode = "auto" | "always" | "off";
-export type CinemaCamPreset = "none" | "hero_sweep" | "low_orbit" | "aerial_pov";
+export type CinemaCamPreset = "none" | "hero_sweep" | "low_orbit" | "aerial_pov" | "volley_fixed" | "courier_close";
 
 export interface SceneOverlaySettings {
   planMode: PlanVisibilityMode;
@@ -2567,6 +2567,37 @@ export class ArenaScene {
     if (this.cinemaCam !== "none") {
       this.cinemaTime += Math.min(dt, 0.05);
       const t = this.cinemaTime;
+
+      if (this.cinemaCam === "volley_fixed") {
+        // Rock-steady TV volleyball broadcast sideline angle across the 7 m net:
+        // frames both halves cleanly with zero pan jitter (also yields huge GIF compression wins).
+        this.camPos.set(35.5, 16.8, 5.5);
+        this.camLook.set(0.0, 9.8, 0.0);
+        this.camera.position.copy(this.camPos);
+        this.camera.lookAt(this.camLook);
+        return;
+      }
+
+      if (this.cinemaCam === "courier_close") {
+        // Tighter, smooth aerial close-up for Crossed Wires so car tumbles, boost flames & beacons pop
+        const car = this.currFrame?.cars[0];
+        const vis = car ? this.cars.get(car.id) : undefined;
+        const focus = vis ? this.tmpVec4.copy(ballPos).lerp(vis.group.position, 0.45) : this.tmpVec4.copy(ballPos);
+        const angle = -0.25 + t * 0.14;
+        const desiredPos = this.tmpVec.set(
+          THREE.MathUtils.clamp(focus.x + Math.cos(angle) * 18.5, -HW + 3, HW + 8),
+          THREE.MathUtils.clamp(focus.y + 4.8, 6.5, H - 1.8),
+          THREE.MathUtils.clamp(focus.z + Math.sin(angle) * 14.0 + 4.5, -HL + 3, HL - 3)
+        );
+        const lookPt = this.tmpVec2.set(focus.x, Math.max(2.5, focus.y - 0.5), focus.z);
+        const kPos = dt > 0.5 ? 1 : 1 - Math.exp(-5.0 * dt);
+        const kLook = dt > 0.5 ? 1 : 1 - Math.exp(-7.5 * dt);
+        this.camPos.lerp(desiredPos, kPos);
+        this.camLook.lerp(lookPt, kLook);
+        this.camera.position.copy(this.camPos);
+        this.camera.lookAt(this.camLook);
+        return;
+      }
 
       if (this.cinemaCam === "aerial_pov") {
         // Dynamic low-angle behind-car chase cam that tilts smoothly into the sky on fast aerials

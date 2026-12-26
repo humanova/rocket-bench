@@ -4,9 +4,9 @@
 
 <div align="center">
 
-<img src="../../../docs/media/crossed-wires.gif" alt="A flying car carries a ball through a beacon, loses control when its wiring breaks, and recovers" width="760" />
+<img src="../../../docs/media/crossed-wires.gif" alt="Close-up of a flying rocket car balancing a ball in mid-air, tumbling when its wiring breaks, and recovering through a floating beacon" width="760" />
 
-*A blind `claude-opus-5-6` bot reaches its first beacon, is hit by a breakdown 7.17 seconds into the flight, steadies itself and flies on. It went on to reach 10 beacons on this graded seed.*
+*A blind `claude-opus-5-6` bot clears Beacon 8 on graded seed `8121946055225715`, tumbles when an unannounced breakdown scrambles the controls at `t = 29.53 s`, then recovers mid-air to clear Beacon 9 (10 beacons total).*
 
 </div>
 

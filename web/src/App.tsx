@@ -172,7 +172,13 @@ function parseCinemaQuery(): CinemaQueryParams {
   const enabled = sp.get("cinema") === "1";
   const rawCam = sp.get("cam") ?? "none";
   const cam: CinemaCamPreset =
-    rawCam === "hero_sweep" || rawCam === "low_orbit" || rawCam === "aerial_pov" ? rawCam : "none";
+    rawCam === "hero_sweep" ||
+    rawCam === "low_orbit" ||
+    rawCam === "aerial_pov" ||
+    rawCam === "volley_fixed" ||
+    rawCam === "courier_close"
+      ? rawCam
+      : "none";
   const rawPlans = sp.get("plans") ?? "off";
   const plans: PlanVisibilityMode =
     rawPlans === "always" || rawPlans === "auto" || rawPlans === "off" ? rawPlans : "off";

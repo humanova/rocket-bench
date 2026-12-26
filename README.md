@@ -8,17 +8,15 @@
 [![Tasks: Harbor](https://img.shields.io/badge/Tasks-Harbor%200.30-111827.svg)](harbor/README.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 
-[Results](#results) · [Tasks](#the-benchmark-suite) · [Run with Harbor](#run-with-harbor) · [Evaluation report](docs/PILOT_RESULTS.md) · [Task docs](harbor/README.md) · [Proposal](harbor/KAGGLE_PROPOSAL.md)
+[Results](#results) · [Suite](#the-harbor-suite) · [Run with Harbor](#run-with-harbor) · [Evaluation report](docs/PILOT_RESULTS.md) · [Task docs](harbor/README.md) · [Proposal](harbor/KAGGLE_PROPOSAL.md)
 
-<img src="docs/media/league-rally.gif" alt="Two rocket cars play a ball over a net in mid-air; the blue car smashes the serve back past the orange car" width="840" />
+<img src="docs/media/league-rally.gif" alt="Two rocket cars trade five mid-air volleyball shots back and forth over a 700 uu net" width="840" />
 
-*Sky volley: a bot written by `claude-opus-5-6` (blue) returns the serve of a bot written by `gemini-4-neon` (orange) and wins the rally. A highlight from the league, seed 1014.*
+*Sky volley: two `claude-opus-5-6` controllers trading five mid-air volleys over the 700 uu net (seed 100).*
 
 </div>
 
-## How it works
-
-rocket-bench is a suite of seven [Harbor](https://harborframework.com) 0.30 tasks built on RocketSim, a deterministic 120 Hz physics simulator. The agent gets the simulator, a task and a time limit, and submits one file, `bot.js`, which then controls a car 30 times per second with no model in the loop. The simulator decides every result on CPUs, without human or LLM judges, and graded flights and rallies can be replayed in 3D in a browser.
+Seven [Harbor](https://harborframework.com) 0.30 tasks on RocketSim, a deterministic 120 Hz rigid-body simulator. Each agent submits a single 30 Hz controller (`bot.js`) with no LLM in the loop; the physics engine grades every run on CPUs and exports 3D replays viewable in a browser.
 
 ## Results
 
@@ -30,94 +28,80 @@ rocket-bench is a suite of seven [Harbor](https://harborframework.com) 0.30 task
 
 ### Sky Volley League
 
-Three models had three blind one-hour attempts each. The nine resulting bots and three reinforcement-learning (RL) anchors then played a 2,640-rally round-robin.
+Three models × three blind 60-minute trials + three RL anchors (**2,640 balanced rallies**, Spearman ρ = 0.993 across disjoint seed sets, 0/220 cycles):
 
-| Player | Elo | Individual bots | Graded rallies won vs. the anchors | Time | Cost |
-| :--- | ---: | :--- | ---: | ---: | ---: |
-| **`claude-opus-5-6`** (xhigh) | **1728** | 1778, 1737, 1669 | 82% | 53 min | $6.77 |
-| *RL anchor, 500M steps* | *1719* | | | | |
-| *RL anchor, 100M steps* | *1550* | | | | |
-| *RL anchor, 20M steps* | *1417* | | | | |
-| **`gemini-4-neon`** (XHIGH) | **1407** | 1483, 1393, 1345 | 31% | 60 min | subscription |
-| **`claude-opus-5-5`** (xhigh) | **1304** | 1366, 1345, 1200 | 19% | 18 min | $4.69 |
+| Player | Elo | Anchor Win Rate | Avg Time | API Cost |
+| :--- | ---: | ---: | ---: | ---: |
+| **`claude-opus-5-6`** (`xhigh`) | **1728** | 82% | 53 min | $6.77 |
+| *RL anchor (500M steps)* | *1719* | — | — | — |
+| *RL anchor (100M steps)* | *1550* | — | — | — |
+| *RL anchor (20M steps)* | *1417* | — | — | — |
+| **`gemini-4-neon`** (`XHIGH`)\* | **1407** | 31% | 60 min | ~$14.24 |
+| **`claude-opus-5-5`** (`xhigh`)† | **1304** | 19% | 18 min | $4.69 |
 
-Model rows are means of three attempts. The 12 players rank almost identically on two separate seed sets (Spearman ρ = 0.993), with no cycles among 220 trios.
+- **Why a league:** Our own RL bot beat the fixed anchors `78–2`, `78–2`, `71–9`, then lost `8–72`, `15–65`, `16–64` to unseen `claude-opus-5-6` bots. Head-to-head leagues cannot be overfit and scale with every new model.
+- **Caveats:** \*`gemini-4-neon` ran in isolated Antigravity subagents (cost estimated from transcript tokens at published `$3 / $0.15 / $15` per 1M rates), while Claude ran in a macOS sandbox; `gemini-4-neon` vs. `claude-opus-5-5` (`224–136`, p ≈ 0.19) is unresolved at `n = 3`. †Two `claude-opus-5-5` trials exited at ~10 min believing time was up. `claude-opus-5-6` also assisted in designing and auditing the benchmark. [Full evaluation report](docs/PILOT_RESULTS.md).
 
-**Notes on the numbers**
+## The Harbor suite
 
-- **Different harnesses.** Claude ran in a macOS sandbox, Gemini in isolated Antigravity subagents, so the 321-point gap between Opus 5.6 and Gemini 4 Neon can't be put down to the models alone.
-- **Second place is unresolved.** Among the models, Gemini 4 Neon beat Opus 5.5 224–136, but with three attempts each the difference is not statistically significant (p ≈ 0.19).
-- **Early exits.** Two of the three Opus 5.5 attempts stopped after about 10 minutes, wrongly believing that time was up.
-- **Disclosure.** `claude-opus-5-6`, which tops this table, also helped design, audit and edit the benchmark.
-
-### Why a league?
-
-Fixed opponents reward overfitting. Our own RL reference bot beat the three anchors it was trained against 78–2, 78–2 and 71–9, then lost 8–72, 15–65 and 16–64 to three Opus 5.6 bots it had never seen. A league has no fixed opponent to overfit to, and it gets harder with every new model.
-
-[Full evaluation report](docs/PILOT_RESULTS.md)
-
-## The benchmark suite
-
-| <img src="docs/media/crossed-wires.gif" alt="A flying car carries a ball through a beacon, loses control when its wiring breaks, and recovers" width="410" /> | <img src="docs/media/squad-3v3.gif" alt="A 3v3 match with a role label above each car, ending in a goal for the blue team" width="410" /> |
+| <img src="docs/media/crossed-wires.gif" alt="Close-up of a rocket car balancing a ball in mid-air, recovering from an unannounced wiring breakdown and flying through a floating beacon" width="410" /> | <img src="docs/media/squad-3v3.gif" alt="A 3v3 match with live role labels above every car, ending in a blue goal" width="410" /> |
 | :--- | :--- |
-| **[Crossed wires](harbor/tasks/crossed-wires/README.md).** The controls get rewired in mid-flight, without warning. Bot by `claude-opus-5-6`. | **[3v3 squad](harbor/tasks/squad-3v3-coordination/README.md).** One program runs separately in three cars. Bots by `claude-opus-5-6` (blue) and `gemini-4-neon` (orange). |
+| **[Crossed wires](harbor/tasks/crossed-wires/README.md)** — Mid-flight controls rewire without warning (`claude-opus-5-6`, blind). | **[3v3 squad](harbor/tasks/squad-3v3-coordination/README.md)** — One controller runs in 3 isolated cars with zero messaging (`claude-opus-5-6` vs. `gemini-4-neon`). |
 
-Seven tasks in three tracks: a head-to-head **league**, **adaptive** control of a ball in mid-air, and short **calibration** tasks. Each task has its own page with a gameplay clip, the pass mark and a Harbor command.
+All seven tasks are bundled in [`harbor/dataset.toml`](harbor/dataset.toml) across three tracks. Click any task for its gameplay clip, spec, and Harbor command:
 
-| Task | Track | Limit | Reference | `claude-opus-5-6` (blind) | Cost | Time |
-| :--- | :--- | ---: | :--- | :--- | ---: | ---: |
-| [Sky volley](harbor/tasks/sky-volley/README.md) | League | 60 min | 55/60 rallies | **49/60 rallies**, 1728 Elo | $6.77 | 53 min |
-| [Crossed wires](harbor/tasks/crossed-wires/README.md) | Adaptive | 60 min | 19/20 flights | **16/20 flights**, open (needs 17) | $6.27 | 58 min |
-| [Sky courier](harbor/tasks/sky-courier/README.md) | Adaptive | 60 min | 20/20 flights | **20/20 flights** | $3.57 | 51 min |
-| [Aerial control](harbor/tasks/aerial-control-gauntlet/README.md) | Calibration | 15 min | 19/20 drills | **20/20 drills** | $1.86 | 12 min |
-| [Lunar drift](harbor/tasks/rule-discovery-lunar-drift/README.md) | Calibration | 15 min | 16/16 drills | **15/16 drills** | $1.62 | 13 min |
-| [Crosswind](harbor/tasks/rule-discovery-crosswind/README.md) | Calibration | 15 min | 16/16 drills | **14/16 drills** | $1.35 | 11 min |
-| [3v3 squad](harbor/tasks/squad-3v3-coordination/README.md) | Calibration | 15 min | 7–0–0, +12 goals | **7–0–0, +15 goals** | $0.67 | 7 min |
-| **Full suite** | | | | **6 of 7 passed** | **$22.11** | **3 h 25 min** |
+| Task | Track | Limit | `claude-opus-5-6` (blind) | Pass | Time | API Cost |
+| :--- | :--- | ---: | :--- | :---: | ---: | ---: |
+| [Sky volley](harbor/tasks/sky-volley/README.md) | League | 60 m | **82%** (49/60, 1728 Elo) | Pass | 53 m | $6.77 |
+| [Crossed wires](harbor/tasks/crossed-wires/README.md) | Adaptive | 60 m | **80%** (16/20 flights) | Fail | 58 m | $6.27 |
+| [Sky courier](harbor/tasks/sky-courier/README.md) | Adaptive | 60 m | **100%** (20/20 flights) | Pass | 51 m | $3.57 |
+| [Aerial control](harbor/tasks/aerial-control-gauntlet/README.md) | Calibration | 15 m | **100%** (20/20 drills) | Pass | 12 m | $1.86 |
+| [Lunar drift](harbor/tasks/rule-discovery-lunar-drift/README.md) | Calibration | 15 m | **94%** (15/16 drills) | Pass | 13 m | $1.62 |
+| [Crosswind](harbor/tasks/rule-discovery-crosswind/README.md) | Calibration | 15 m | **88%** (14/16 drills) | Pass | 11 m | $1.35 |
+| [3v3 squad](harbor/tasks/squad-3v3-coordination/README.md) | Calibration | 15 m | **100%** (7–0–0, +15 GD) | Pass | 7 m | $0.67 |
+| **Full Suite (7 tasks)** | | | **91.9% mean score** | **6 / 7** | **3h 25m** | **$22.11** |
 
-Sky volley is a mean of three attempts, the other rows are one attempt each, and costs are at API prices. The calibration runs used an earlier wording of the instructions, with the same graded cases and pass marks.
-
-All seven tasks in this repository are public; hidden seasonal and fault splits for a formal leaderboard are planned, not built.
+*Sky volley is a 3-trial mean; all other rows are 1 blind trial. All 7 tasks here are public; hidden seasonal and fault splits for a formal leaderboard are planned, not built.*
 
 ## Run with Harbor
 
-You need Docker and Harbor 0.30. Build the shared base image once, then run any task:
+Build the shared runtime image once, then run any task with Harbor 0.30:
 
 ```bash
 docker build -f harbor/docker/Dockerfile.base -t rocket-bench/runtime:2.0.0 .
-harbor run --path harbor/tasks/sky-volley --agent oracle    # the reference solution, expect 1.0
+harbor run --path harbor/tasks/sky-volley --agent oracle   # reference check (expect 1.0)
 ```
 
-**Without Docker**, you need Rust, a C++ compiler, Python 3 and [uv](https://docs.astral.sh/uv/), plus Node.js for the viewer. Stay in the repository root: its build settings are what make matches repeatable.
+Or run locally without Docker (Rust, C++, Python 3, [uv](https://docs.astral.sh/uv/), and Node.js for the viewer):
 
 ```bash
 cargo build --release
 
-# Play 20 rallies between two model-written bots
+# Play 20 sky-volley rallies between two model-written bots
 ./target/release/rocket-bench-agent volley --seeds 1001-1020 \
   --bot docs/league/bots/opus56-t2.js --rival docs/league/bots/neon-t1.js
 
-# Recompute the league Elo from the committed results
+# Recompute the 12-player league Elo table from committed rally logs
 python3 harbor/run-volley-league.py --recompute docs/league/twelve_player_results.json
 
-# Give a model one attempt at a task (macOS and the claude CLI, up to an hour, about $7)
+# Run a blind pilot on any task (macOS + claude CLI)
 harbor/run-pilot.sh --agent claude --model claude-opus-5-6 --effort xhigh --tasks sky-volley --trials 1
 
-# Open the 3D viewer; its Replays drawer includes a league match
+# Launch the zero-server 3D WebAssembly replay viewer
 cd web && npm install && npm run export:assets && npm run build && npm run preview
 ```
 
-[Other models and Linux containers](harbor/README.md#run-a-pilot) · [Practice commands](harbor/README.md#practice-and-calibration-commands) · [Repository layout](harbor/README.md#repository-layout)
+[Linux container pilots](harbor/README.md#run-a-pilot) · [Practice & calibration tools](harbor/README.md#practice-and-calibration-commands) · [Repository layout](harbor/README.md#repository-layout)
 
 ## Grading
 
-- **Repeatable:** the same build, code and seed replay the same match bit for bit.
-- **Isolated:** the agent's tools contain no hidden physics, rivals or grader code.
-- **Tested:** 93 local checks, which CI repeats on Linux, include 20 deliberately incomplete solutions that must fail.
-- **Hard to game:** a separate root-only process counts the experiments, and a squad that crashes while ahead forfeits the match.
+- **Deterministic:** identical build, code, and seed replay bit-for-bit; step limits use deterministic op counts.
+- **Isolated:** the agent binary contains no hidden physics, rivals, or grading logic.
+- **Verified:** 93 local checks repeated in Linux CI, including 20 weakened ablations that must fail.
+- **Anti-cheat:** probes are counted by a root-only daemon, and crashing while ahead forfeits the match.
 
 ## License and origins
 
-[MIT](LICENSE). See also the [third-party notices](THIRD_PARTY_NOTICES) and [how to cite](CITATION.cff).
+[MIT](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES) · [Citation](CITATION.cff).
 
-The physics come from [RocketSim](https://github.com/ZealanL/RocketSim), a community project that reverse-engineers the car-and-ball physics of the video game Rocket League. This repository contains no game code or assets: the arena is generated from published dimensions, and the models and sounds are our own. The project is not affiliated with, endorsed by or sponsored by Psyonix LLC or Epic Games, Inc.
+Physics are powered by [RocketSim](https://github.com/ZealanL/RocketSim), a community reverse-engineering of Rocket League car-and-ball physics. This repository contains no game code or assets; all arena meshes, car models, and audio are procedural. Not affiliated with, endorsed by, or sponsored by Psyonix LLC or Epic Games, Inc.

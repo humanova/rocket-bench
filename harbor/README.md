@@ -148,7 +148,7 @@ restart), and that all of these fail:
 [`harbor-ci.yml`](../.github/workflows/harbor-ci.yml) repeats this on linux/amd64 and adds what needs containers: it builds every image,
 checks that the `agent` user can read neither the hidden world nor the counter, and grades oracle and nop with `harbor run`.
 
-All seven tasks pass both (December 2026, tag `v2.2.0` / commit `1b18b0a`, CI run `51521961719`):
+All seven tasks pass both (December 2026, tag `v2.2.0` / commit `4bb78ef`, CI run `51521961719`):
 
 | Check | Where | Result |
 | :--- | :--- | :--- |

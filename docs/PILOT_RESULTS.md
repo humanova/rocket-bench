@@ -56,7 +56,7 @@ Three models from two vendors made three independent blind trials of 3600 s each
 | Model (3 blind trials) | Mean Elo | Trial SD | Mean time | Mean API-equivalent cost | Graded rallies vs. the 3 rivals |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | **`claude-opus-5-6`** (`xhigh`) | **1727.9** | 55.2 | 3191 s | $6.77 | 49.0 / 60 (81.7%) |
-| **`gemini-4-neon`** (`XHIGH`) | **1406.6** | 70.0 | 3600 s | subscription | 18.3 / 60 (30.6%) |
+| **`gemini-4-neon`** (`XHIGH`) | **1406.6** | 70.0 | 3600 s | ~$14.24 (est.) | 18.3 / 60 (30.6%) |
 | **`claude-opus-5-5`** (`xhigh`) | **1303.6** | 90.4 | 1075 s | $4.69 | 11.3 / 60 (18.9%) |
 
 ### All 12 players
@@ -143,11 +143,11 @@ All three tasks can be solved in under an hour without `g++`. Each run built Web
 
 ## Methodology, isolation and caveats
 
-**Frozen suite.** The league, Adaptive Control and hinted runs all used the suite as frozen at tag `v2.2.0` (commit `1b18b0a`). The four Calibration runs (2026-12-22) came before the freeze. Their instructions did not yet state the container limits, the 0.1 s minimum boost burn or exact operation costs, and host compilers were not yet blocked, though the transcripts contain no compiler command. Their graded cases and pass bars have not changed since.
+**Frozen suite.** The league, Adaptive Control and hinted runs all used the suite as frozen at tag `v2.2.0` (commit `4bb78ef`). The four Calibration runs (2026-12-22) came before the freeze. Their instructions did not yet state the container limits, the 0.1 s minimum boost burn or exact operation costs, and host compilers were not yet blocked, though the transcripts contain no compiler command. Their graded cases and pass bars have not changed since.
 
 **Where the runs executed.** On a 10-core macOS host, not inside the `linux/amd64` task containers. CI separately verified all seven containers (oracle 1.0, nop 0.0, isolation and probe limits; run `51521961719`).
 
-**Costs** are API-equivalent USD as reported by the CLI. The suite total adds the Sky volley mean to one run of each other task. Gemini 4 Neon ran on a subscription, so it has no per-run cost.
+**Costs** are API-equivalent USD as reported by the CLI for Claude, and estimated from archived transcript token counts for `gemini-4-neon` (`723k–780k` uncached input, `35.1M–40.1M` cached input, and `414k–443k` output tokens across the three trials at published `$3.00 / $0.15 / $15.00` per 1M rates: `$13.64`, `$14.76`, `$14.33`, mean `~$14.24`). The suite total adds the Sky volley mean to one run of each other task.
 
 **Audit.** The transcripts of all nine league trials and of the blind `sky-courier` and `crossed-wires` runs were checked: 0 outside reads, 0 web or network calls by the agent, 0 compiler invocations, 0 leaks of hidden rival code and 0 runtime bot faults. The three hinted runs also used no compiler or network and had 0 bot faults. Raw transcripts stay out of the repository until [`scripts/scrub-pilot-runs.py`](../scripts/scrub-pilot-runs.py) has cleaned them for release.
 
