@@ -1,0 +1,40 @@
+{
+ "game": "soccer",
+ "players": [
+  [
+   "opus56",
+   "claude-opus-5-6",
+   "../../../bots/claude-opus-5-6/dist/bot.js"
+  ],
+  [
+   "neon",
+   "gemini-4-neon",
+   "../../../bots/gemini-4-neon-xhigh/dist/bot.js"
+  ],
+  [
+   "opus55",
+   "claude-opus-5-5",
+   "../../../bots/claude-opus-5-5/dist/bot.js"
+  ],
+  [
+   "native:aerial",
+   "anchor",
+   "native:aerial"
+  ],
+  [
+   "native:striker",
+   "anchor",
+   "native:striker"
+  ]
+ ],
+ "sets": [
+  [
+   "A",
+   "5001-5010"
+  ],
+  [
+   "B",
+   "5011-5020"
+  ]
+ ]
+}

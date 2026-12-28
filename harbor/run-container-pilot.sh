@@ -25,7 +25,7 @@ set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
 REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
-RUNTIME_IMAGE="rocket-bench/runtime:2.0.0"
+RUNTIME_IMAGE="rocket-bench/runtime:2.4.0"
 
 ARM="blind"                 # blind | hinted | compiler
 AGENT="claude"              # claude | gemini | codex
@@ -142,9 +142,9 @@ if [ -n "$TASK_LIST" ]; then
   IFS=',' read -r -a TASKS <<<"$TASK_LIST"
 else
   case "$TIER" in
-    v2) TASKS=(sky-courier crossed-wires sky-volley) ;;
-    v1) TASKS=(aerial-control-gauntlet rule-discovery-lunar-drift rule-discovery-crosswind squad-3v3-coordination) ;;
-    all) TASKS=(sky-courier crossed-wires sky-volley aerial-control-gauntlet rule-discovery-lunar-drift rule-discovery-crosswind squad-3v3-coordination) ;;
+    v2) TASKS=(squad-3v3-coordination sky-courier crossed-wires sky-volley) ;;
+    v1) TASKS=(aerial-control-gauntlet rule-discovery-lunar-drift rule-discovery-crosswind) ;;
+    all) TASKS=(squad-3v3-coordination sky-courier crossed-wires sky-volley aerial-control-gauntlet rule-discovery-lunar-drift rule-discovery-crosswind) ;;
     *) die "invalid --tier '$TIER'" ;;
   esac
 fi
@@ -447,8 +447,10 @@ PY
   elapsed=$((end_ts - start_ts))
 
   # 5. Collect artifacts from /app
-  docker cp "$agent_ctr:/app/bot.js" "$tdir/app/bot.js" 2>/dev/null || true
-  docker cp "$agent_ctr:/app/physics_report.json" "$tdir/app/physics_report.json" 2>/dev/null || true
+  local file
+  for file in bot.js car1.js car2.js car3.js physics_report.json; do
+    docker cp "$agent_ctr:/app/$file" "$tdir/app/$file" 2>/dev/null || true
+  done
 
   # Stop agent + proxy before grading
   docker rm -f "$agent_ctr" "$proxy_ctr" >/dev/null 2>&1 || true

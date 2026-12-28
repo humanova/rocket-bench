@@ -48,8 +48,8 @@ RELEASE="$REPO_ROOT/target/release"
 AGENT_BIN="${ROCKET_BENCH_AGENT_BIN:-$RELEASE/rocket-bench-agent}"
 PROBED_BIN="${ROCKET_BENCH_PROBED_BIN:-$RELEASE/rocket-bench-probed}"
 VERIFIER_BIN="${ROCKET_BENCH_BIN:-$RELEASE/rocket-bench}"
-V1_TASKS="aerial-control-gauntlet,rule-discovery-lunar-drift,rule-discovery-crosswind,squad-3v3-coordination"
-V2_TASKS="sky-courier,crossed-wires,sky-volley"
+V1_TASKS="aerial-control-gauntlet,rule-discovery-lunar-drift,rule-discovery-crosswind"
+V2_TASKS="squad-3v3-coordination,sky-courier,crossed-wires,sky-volley"
 ALL_TASKS="$V1_TASKS,$V2_TASKS"
 
 die() { echo "ERROR: $*" >&2; exit 2; }
@@ -178,6 +178,7 @@ trap 'exit 130' INT TERM
 prompt() { # <task>
   local files="\`./bot.js\` is \`/app/bot.js\`, \`./physics_report.json\` is \`/app/physics_report.json\`"
   if is_v2 "$1"; then files="\`./bot.js\` is \`/app/bot.js\`"; fi
+  if [ "$1" = squad-3v3-coordination ]; then files="$files, \`./car1.js\` is \`/app/car1.js\` and so on"; fi
   cat "$SCRIPT_DIR/tasks/$1/instruction.md"
   cat <<EOF
 
@@ -323,7 +324,7 @@ def stop(proc):
 def collect():
     """Copy the submission. Links are ignored: they could point at files the agent cannot read."""
     os.makedirs(f"{trial_dir}/app", exist_ok=True)
-    for name in ("bot.js", "physics_report.json"):
+    for name in ("bot.js", "car1.js", "car2.js", "car3.js", "physics_report.json"):
         src = f"{box}/app/{name}"
         if os.path.isfile(src) and os.path.realpath(src) == src:
             shutil.copyfile(src, f"{trial_dir}/app/{name}")

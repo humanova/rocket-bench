@@ -94,6 +94,7 @@ export const TetheredPlans = React.forwardRef<TetheredPlansHandle>((_, ref) => {
   const tagRefs = useRef<(HTMLDivElement | null)[]>([]);
   const iconRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const roleRefs = useRef<(HTMLSpanElement | null)[]>([]);
+  const driverRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const labelRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const lineRefs = useRef<(SVGLineElement | null)[]>([]);
   const dotRefs = useRef<(SVGCircleElement | null)[]>([]);
@@ -101,6 +102,7 @@ export const TetheredPlans = React.forwardRef<TetheredPlansHandle>((_, ref) => {
   const prevVisible = useRef<boolean[]>(Array(MAX_SLOTS).fill(false));
   const prevTeam = useRef<string[]>(Array(MAX_SLOTS).fill("blue"));
   const prevRole = useRef<string[]>(Array(MAX_SLOTS).fill(""));
+  const prevDriver = useRef<string[]>(Array(MAX_SLOTS).fill(""));
   const prevCompact = useRef<boolean[]>(Array(MAX_SLOTS).fill(false));
 
   useImperativeHandle(ref, () => ({
@@ -112,7 +114,7 @@ export const TetheredPlans = React.forwardRef<TetheredPlansHandle>((_, ref) => {
         const dot = dotRefs.current[i];
         if (!tag || !line || !dot) continue;
 
-        const hasContent = item ? (item.compact ? Boolean(item.role) : Boolean(item.label)) : false;
+        const hasContent = item ? (item.compact ? Boolean(item.role) : Boolean(item.label || item.driver)) : false;
         const isVisible = Boolean(item && item.visible && hasContent);
         if (!isVisible) {
           if (prevVisible.current[i]) {
@@ -144,6 +146,12 @@ export const TetheredPlans = React.forwardRef<TetheredPlansHandle>((_, ref) => {
           prevRole.current[i] = item.role;
           if (iconEl) iconEl.innerHTML = roleIconSvg(item.role);
           if (roleEl) roleEl.textContent = item.role;
+        }
+
+        const driverEl = driverRefs.current[i];
+        if (driverEl && prevDriver.current[i] !== item.driver) {
+          prevDriver.current[i] = item.driver;
+          driverEl.textContent = item.driver;
         }
 
         const op = item.opacity.toFixed(2);
@@ -219,6 +227,12 @@ export const TetheredPlans = React.forwardRef<TetheredPlansHandle>((_, ref) => {
               roleRefs.current[i] = el;
             }}
             className="tether-role blue"
+          />
+          <span
+            ref={(el) => {
+              driverRefs.current[i] = el;
+            }}
+            className="tether-driver"
           />
           <span
             ref={(el) => {

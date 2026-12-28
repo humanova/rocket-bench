@@ -1,4 +1,4 @@
-import React, { Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   Box,
   ChevronLeft,
@@ -11,7 +11,6 @@ import {
   Pause,
   Play,
   Radio,
-  Trophy,
   Upload,
   Volume2,
   VolumeX,
@@ -24,23 +23,26 @@ import { TetheredPlans, TetheredPlansHandle } from "./components/TetheredPlans";
 import { MainMenu } from "./components/MainMenu";
 import { generateArenaMesh } from "./sim/arenaMesh";
 import type { WorkerCommand } from "./sim/simWorker";
-
-const LazyLeaderboardPanel = React.lazy(() =>
-  import("./components/LeaderboardPanel").then((m) => ({ default: m.LeaderboardPanel }))
-);
 import {
   BotCatalogItem,
   CameraMode,
   GauntletLiveState,
-  LeaderboardEntry,
+  League,
+  LeaguePair,
   MatchEvent,
   PhysicsProfile,
+  Recording,
   ReplayFile,
   ReplayFrame,
   ReplayHeader,
-  ReplaySummary,
   Team,
 } from "./types";
+import { driverNames, teamName } from "./squad";
+
+/** Files under web/public, wherever the site is hosted. */
+function assetUrl(p: string): string {
+  return p.startsWith("http") ? p : `${import.meta.env.BASE_URL}${p.replace(/^\/+/, "")}`;
+}
 
 function formatClock(secs: number, isOvertime: boolean): string {
   const s = Math.max(0, Math.ceil(secs));
@@ -88,6 +90,8 @@ function matchPhysics(header: ReplayHeader | null): PhysicsProfile {
 }
 
 const DEFAULT_SPEED = 2;
+/** Rallies last a few seconds, too short to follow at double speed. */
+const defaultSpeed = (header: ReplayHeader) => (header.mode === "volley" ? 1 : DEFAULT_SPEED);
 const SPEED_OPTIONS = [0.25, 0.5, 0.75, 1, 1.5, 2, 4] as const;
 
 const NEXT_MANUAL_CAM: Record<CameraMode, Exclude<CameraMode, "auto">> = {
@@ -176,7 +180,8 @@ function parseCinemaQuery(): CinemaQueryParams {
     rawCam === "low_orbit" ||
     rawCam === "aerial_pov" ||
     rawCam === "volley_fixed" ||
-    rawCam === "courier_close"
+    rawCam === "courier_close" ||
+    rawCam === "goal_fixed"
       ? rawCam
       : "none";
   const rawPlans = sp.get("plans") ?? "off";
@@ -254,6 +259,7 @@ export const App: React.FC = () => {
   const playingRef = useRef(true);
   const [speed, setSpeed] = useState<number>(cinema.enabled ? cinema.speed : DEFAULT_SPEED);
   const speedRef = useRef<number>(cinema.enabled ? cinema.speed : DEFAULT_SPEED);
+  const speedChosenRef = useRef(cinema.enabled); // keep a speed that somebody picked
   const [showSpeedMenu, setShowSpeedMenu] = useState(false);
   const frameFloatRef = useRef(0);
 
@@ -267,11 +273,14 @@ export const App: React.FC = () => {
   const bannerRef = useRef<{ text: string; team?: Team } | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
 
-  const [drawerTab, setDrawerTab] = useState<"none" | "leaderboard" | "replays">("none");
-  const [selectedBotId, setSelectedBotId] = useState<string | null>(null);
+  const [showReplays, setShowReplays] = useState(false);
+  const [leaguePage, setLeaguePage] = useState<{ league: string; entrant: string | null }>({
+    league: "soccer",
+    entrant: null,
+  });
   const [catalog, setCatalog] = useState<BotCatalogItem[]>([]);
-  const [leaderboard, setLeaderboard] = useState<LeaderboardEntry[]>([]);
-  const [replaysList, setReplaysList] = useState<ReplaySummary[]>([]);
+  const [leagues, setLeagues] = useState<League[]>([]);
+  const [recordings, setRecordings] = useState<Recording[]>([]);
   const [draggingFile, setDraggingFile] = useState(false);
 
   // Interpolation refs for browser WASM Web Worker stream (zero React re-renders per tick!)
@@ -492,6 +501,7 @@ export const App: React.FC = () => {
 
   const stepSpeed = useCallback(
     (delta: number) => {
+      speedChosenRef.current = true;
       let idx = SPEED_OPTIONS.findIndex((v) => Math.abs(v - speedRef.current) < 0.01);
       if (idx < 0) idx = SPEED_OPTIONS.indexOf(DEFAULT_SPEED);
       const nextIdx = Math.max(0, Math.min(SPEED_OPTIONS.length - 1, idx + delta));
@@ -512,10 +522,7 @@ export const App: React.FC = () => {
     });
   }, [planMode, showPhysicsMesh, showMainMenu]);
 
-  // Load static benchmark catalog, leaderboard, and replay archive in parallel (zero waterfall!)
-  const assetUrl = (p: string) =>
-    p.startsWith("http") ? p : `${import.meta.env.BASE_URL}${p.replace(/^\/+/, "")}`;
-
+  // Load bot catalog, league tables and recordings in parallel
   const loadStaticData = useCallback(() => {
     const catalogPromise = fetch(assetUrl("/bots/catalog.json"))
       .then((res) => (res.ok ? (res.json() as Promise<BotCatalogItem[]>) : []))
@@ -525,20 +532,14 @@ export const App: React.FC = () => {
       })
       .catch(() => [] as BotCatalogItem[]);
 
-    void fetch(assetUrl("/data/leaderboard.json"))
-      .then((res) => (res.ok ? res : fetch("/api/leaderboard")))
-      .then((res) => (res.ok ? (res.json() as Promise<LeaderboardEntry[]>) : null))
-      .then((data) => {
-        if (data) setLeaderboard(data);
-      })
+    void fetch(assetUrl("/results/leagues.json"))
+      .then((res) => (res.ok ? (res.json() as Promise<League[]>) : []))
+      .then(setLeagues)
       .catch(() => {});
 
-    void fetch(assetUrl("/data/replays.json"))
-      .then((res) => (res.ok ? res : fetch("/api/replays")))
-      .then((res) => (res.ok ? (res.json() as Promise<ReplaySummary[]>) : null))
-      .then((data) => {
-        if (data) setReplaysList(data);
-      })
+    void fetch(assetUrl("/results/recordings.json"))
+      .then((res) => (res.ok ? (res.json() as Promise<Recording[]>) : []))
+      .then(setRecordings)
       .catch(() => {});
 
     return catalogPromise;
@@ -586,7 +587,8 @@ export const App: React.FC = () => {
         if (sourceModeRef.current !== "browser") return;
         setHeader(msg.header);
         headerRef.current = msg.header;
-        sceneRef.current?.setBotNames(msg.header.blue_bot, msg.header.orange_bot);
+        if (!speedChosenRef.current) applySpeed(defaultSpeed(msg.header));
+        sceneRef.current?.setDrivers(driverNames(msg.header));
         sceneRef.current?.setPhysicsProfile(matchPhysics(msg.header));
         sceneRef.current?.setPads(msg.header.pads);
         sceneRef.current?.clearTrails();
@@ -677,7 +679,7 @@ export const App: React.FC = () => {
       worker.terminate();
       workerRef.current = null;
     };
-  }, [loadStaticData, showBanner, syncFrameToHud]);
+  }, [applySpeed, loadStaticData, showBanner, syncFrameToHud]);
 
   // Replay playback loop (for static .rsim.gz archive & local drag-and-drop replays)
   useEffect(() => {
@@ -720,7 +722,7 @@ export const App: React.FC = () => {
             if (e.tick > lastEventTick && e.tick <= f0.tick) {
               soundRef.current?.playEvent(e.kind, e.team);
               if (e.kind === "goal") {
-                showBanner("GOAL!", e.team);
+                showBanner(replay.header.mode === "volley" ? "POINT" : "GOAL!", e.team);
                 if (e.pos) sceneRef.current?.triggerBurst(e.pos, e.team);
               } else if (e.kind === "demo") {
                 showBanner("DEMO!", e.team);
@@ -754,7 +756,7 @@ export const App: React.FC = () => {
     setGauntletState(null);
     setPlaying(true);
     setShowMainMenu(false);
-    setDrawerTab("none");
+    setShowReplays(false);
     // If we were in replay or gauntlet, spin up showcase; if already showcasing behind menu, keep playing smoothly!
     if (sourceModeRef.current !== "browser" || simMode !== "showcase") {
       postWorker({ cmd: "start_showcase" });
@@ -774,7 +776,7 @@ export const App: React.FC = () => {
       setGauntletState(null);
       setPlaying(true);
       setShowMainMenu(false);
-      setDrawerTab("none");
+      setShowReplays(false);
       postWorker({
         cmd: "start_match",
         blueBotId,
@@ -793,8 +795,7 @@ export const App: React.FC = () => {
       setSimMode("gauntlet");
       setPlaying(true);
       setShowMainMenu(false);
-      setDrawerTab("none");
-      setSelectedBotId(null);
+      setShowReplays(false);
       setCameraMode("auto");
       postWorker({ cmd: "start_gauntlet", botId, startIndex });
     },
@@ -810,11 +811,12 @@ export const App: React.FC = () => {
       setReplay(rep);
       setHeader(rep.header);
       headerRef.current = rep.header;
+      if (!speedChosenRef.current) applySpeed(defaultSpeed(rep.header));
       const clampedStart = Math.max(0, Math.min(rep.frames.length - 1, startFrameIdx));
       frameFloatRef.current = clampedStart;
       if (timelineInputRef.current) timelineInputRef.current.value = String(clampedStart);
       setPlaying(true);
-      sceneRef.current?.setBotNames(rep.header.blue_bot, rep.header.orange_bot);
+      sceneRef.current?.setDrivers(driverNames(rep.header));
       const recorded = matchPhysics(rep.header);
       sceneRef.current?.setPhysicsProfile(cinema.physics ?? recorded, recorded);
       sceneRef.current?.setPads(rep.header.pads);
@@ -834,9 +836,9 @@ export const App: React.FC = () => {
           recorderRef.current?.start();
         }
       }
-      setDrawerTab("none");
+      setShowReplays(false);
     },
-    [cinema, postWorker, syncFrameToHud]
+    [applySpeed, cinema, postWorker, syncFrameToHud]
   );
 
   const loadReplayFromStaticOrServer = useCallback(
@@ -891,9 +893,8 @@ export const App: React.FC = () => {
         return;
       }
       if (e.code === "Escape") {
-        if (drawerTab !== "none") {
-          setDrawerTab("none");
-          setSelectedBotId(null);
+        if (showReplays) {
+          setShowReplays(false);
         } else {
           setShowMainMenu((v) => !v);
         }
@@ -917,7 +918,7 @@ export const App: React.FC = () => {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [drawerTab, showMainMenu, toggleSound, stepSpeed]);
+  }, [showReplays, showMainMenu, toggleSound, stepSpeed]);
 
   const onDrop = async (e: React.DragEvent) => {
     e.preventDefault();
@@ -931,14 +932,15 @@ export const App: React.FC = () => {
     }
   };
 
-  const openLeaderboard = useCallback(() => {
-    setDrawerTab("leaderboard");
-    setSelectedBotId(null);
-  }, []);
-
-  const openReplays = useCallback(() => {
-    setDrawerTab("replays");
-  }, []);
+  const openReplays = useCallback(() => setShowReplays(true), []);
+  const openLeague = useCallback(
+    (league: string, entrant: string | null) => setLeaguePage({ league, entrant }),
+    []
+  );
+  const watchPair = useCallback(
+    (pair: LeaguePair) => void loadReplayFromStaticOrServer(pair.replay),
+    [loadReplayFromStaticOrServer]
+  );
 
   const keyEvents = useMemo(() => {
     if (!replay) return [];
@@ -1027,12 +1029,17 @@ export const App: React.FC = () => {
         <MainMenu
           catalog={catalog}
           wasmReady={wasmReady}
-          liveBlue={header?.blue_bot ?? "gemini-4-neon-xhigh"}
-          liveOrange={header?.orange_bot ?? "claude-opus-5-5"}
+          leagues={leagues}
+          leagueId={leaguePage.league}
+          entrantId={leaguePage.entrant}
+          onOpenLeague={openLeague}
+          onWatchPair={watchPair}
+          assetUrl={assetUrl}
+          liveBlue={header?.blue_bot ?? "claude-opus-5-6"}
+          liveOrange={header?.orange_bot ?? "gemini-4-neon-xhigh"}
           onWatchShowcase={startShowcase}
           onStartCustomMatch={startCustomMatch}
           onStartGauntlet={startLiveGauntlet}
-          onOpenLeaderboard={openLeaderboard}
           onOpenReplays={openReplays}
         />
       )}
@@ -1045,7 +1052,7 @@ export const App: React.FC = () => {
               <div className="sb-team blue">
                 <div className="sb-name-row">
                   <span className="swatch blue" />
-                  <span className="sb-name">{header?.blue_bot ?? "Blue"}</span>
+                  <span className="sb-name">{teamName(header, "blue")}</span>
                 </div>
                 <div className="sb-boost-group">
                   {Array.from({ length: hud.blueCount }, (_, i) => (
@@ -1082,7 +1089,7 @@ export const App: React.FC = () => {
               <div className="sb-score orange">{hud.scoreOrange}</div>
               <div className="sb-team orange">
                 <div className="sb-name-row">
-                  <span className="sb-name">{header?.orange_bot ?? "Orange"}</span>
+                  <span className="sb-name">{teamName(header, "orange")}</span>
                   <span className="swatch orange" />
                 </div>
                 <div className="sb-boost-group">
@@ -1119,7 +1126,10 @@ export const App: React.FC = () => {
                   <button
                     key={opt}
                     className={`btn speed-opt ${Math.abs(speed - opt) < 0.01 ? "active-blue" : ""}`}
-                    onClick={() => applySpeed(opt)}
+                    onClick={() => {
+                      speedChosenRef.current = true;
+                      applySpeed(opt);
+                    }}
                   >
                     {formatSpeed(opt)}
                   </button>
@@ -1242,9 +1252,9 @@ export const App: React.FC = () => {
               <button
                 className="btn pill-outline"
                 onClick={() => setShowMainMenu(true)}
-                title="Main Menu (Esc)"
+                title="Home and league tables (Esc)"
               >
-                <Home size={13} /> Menu
+                <Home size={13} /> Home
               </button>
 
               <div className="dock-divider" />
@@ -1326,24 +1336,8 @@ export const App: React.FC = () => {
               <div className="dock-divider" />
 
               <button
-                className={`btn ${drawerTab === "leaderboard" ? "active" : ""}`}
-                onClick={() => {
-                  if (drawerTab === "leaderboard") {
-                    setDrawerTab("none");
-                    setSelectedBotId(null);
-                  } else {
-                    setDrawerTab("leaderboard");
-                  }
-                }}
-              >
-                <Trophy size={13} /> Rank
-              </button>
-              <button
-                className={`btn ${drawerTab === "replays" ? "active" : ""}`}
-                onClick={() => {
-                  setSelectedBotId(null);
-                  setDrawerTab(drawerTab === "replays" ? "none" : "replays");
-                }}
+                className={`btn ${showReplays ? "active" : ""}`}
+                onClick={() => setShowReplays((v) => !v)}
               >
                 <Film size={13} /> Replays
               </button>
@@ -1353,26 +1347,11 @@ export const App: React.FC = () => {
       )}
 
       {/* CLEAN SLIDE-OVER DRAWER */}
-      {drawerTab !== "none" && (
-        <div
-          className="drawer-backdrop"
-          onClick={() => {
-            setDrawerTab("none");
-            setSelectedBotId(null);
-          }}
-        >
-          <div
-            className={`drawer ${drawerTab === "leaderboard" ? "drawer-wide" : ""}`}
-            onClick={(e) => e.stopPropagation()}
-          >
+      {showReplays && (
+        <div className="drawer-backdrop" onClick={() => setShowReplays(false)}>
+          <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
-              <span className="drawer-title">
-                {drawerTab === "leaderboard"
-                  ? selectedBotId
-                    ? "Bot Inspector"
-                    : "Benchmark Leaderboard"
-                  : "Recorded Matches"}
-              </span>
+              <span className="drawer-title">Replays</span>
               <div style={{ display: "flex", gap: 6 }}>
                 <button
                   className={`btn pill-outline ${showPhysicsMesh ? "active-blue" : ""}`}
@@ -1391,55 +1370,44 @@ export const App: React.FC = () => {
                 </button>
                 <button
                   className="btn"
-                  onClick={() => {
-                    setDrawerTab("none");
-                    setSelectedBotId(null);
-                  }}
+                  aria-label="Close"
+                  onClick={() => setShowReplays(false)}
                 >
                   <X size={15} />
                 </button>
               </div>
             </div>
 
-            {drawerTab === "leaderboard" ? (
-              <Suspense
-                fallback={
-                  <div style={{ padding: 24, fontSize: 12, color: "var(--muted)" }}>
-                    Loading leaderboard…
-                  </div>
-                }
-              >
-                <LazyLeaderboardPanel
-                  entries={leaderboard}
-                  catalog={catalog}
-                  selectedBotId={selectedBotId}
-                  onSelectBot={setSelectedBotId}
-                  onWatchBotGauntlet={(botId) => startLiveGauntlet(botId, 0)}
-                />
-              </Suspense>
-            ) : (
-              <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-                {replaysList.map((r) => (
-                  <button
-                    key={r.file_name}
-                    className="replay-item"
-                    onClick={() => loadReplayFromStaticOrServer(r.file_name)}
-                  >
-                    <div className="replay-score-row">
-                      <span style={{ color: "var(--blue)" }}>{r.blue_bot}</span>
-                      <span>
-                        {r.score_blue} – {r.score_orange}
+            {leagues.map((l) => (
+              <section key={l.id} className="replay-group">
+                <h2>{l.name}</h2>
+                {l.pairs.map((p) => {
+                  const name = (id: string) => l.entrants.find((e) => e.id === id)?.name ?? id;
+                  return (
+                    <button key={p.replay} className="replay-item" onClick={() => watchPair(p)}>
+                      <span className="replay-side">
+                        <i className="swatch blue" /> {name(p.a)}
                       </span>
-                      <span style={{ color: "var(--orange)" }}>{r.orange_bot}</span>
-                    </div>
-                    <div className="replay-meta-row">
-                      <span>{r.duration_secs.toFixed(0)}s</span>
-                      <span>{(r.size_bytes / 1024).toFixed(0)} KB</span>
-                    </div>
-                  </button>
-                ))}
-              </div>
-            )}
+                      <span className="replay-score">
+                        {p.score[0]} – {p.score[1]}
+                      </span>
+                      <span className="replay-side right">
+                        {name(p.b)} <i className="swatch orange" />
+                      </span>
+                    </button>
+                  );
+                })}
+              </section>
+            ))}
+            <section className="replay-group">
+              <h2>Challenges and tests</h2>
+              {recordings.map((r) => (
+                <button key={r.file} className="replay-item solo" onClick={() => loadReplayFromStaticOrServer(r.file)}>
+                  <span>{r.title}</span>
+                  <span className="replay-detail">{r.detail}</span>
+                </button>
+              ))}
+            </section>
 
             <div
               style={{

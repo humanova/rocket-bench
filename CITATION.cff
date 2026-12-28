@@ -1,6 +1,6 @@
 cff-version: 1.2.0
 message: "If you use rocket-bench or its Harbor task suite in your research or evaluations, please cite it as below."
-title: "rocket-bench: Real-Time Contact-Rich Control and Vehicular-Soccer Benchmark for AI Agents"
+title: "rocket-bench: AI Agents Write Bots That Compete in Rocket Soccer and Volleyball"
 type: software
 authors:
   - family-names: "Erbasan"
@@ -9,8 +9,8 @@ authors:
     email: "emir@erbasan.me"
 repository-code: "https://github.com/humanova/rocket-bench"
 license: MIT
-version: "2.2.0"
-date-released: "2026-12-24"
+version: "2.4.0"
+date-released: "2026-12-28"
 keywords:
   - ai-benchmark
   - harbor

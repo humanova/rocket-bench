@@ -1,22 +1,29 @@
 # Evaluation report
 
-How three language models scored on the seven tasks of rocket-bench, what each run cost, and how far the numbers can be trusted. All runs are from December 2026.
+How three LLMs scored on the seven tasks of rocket-bench, what each run cost, and how far the numbers can be trusted. All runs are from December 2026.
 
 <div align="center">
 
-<img src="media/benchmark-overview.svg" alt="Sky Volley League Elo ladder and full 7-task Harbor suite score vs API solve cost" width="880" />
+<img src="media/leagues.svg" alt="Elo of every model and fixed opponent in 3v3 soccer Season 1 and in the Sky Volley League" width="880" />
 
 </div>
 
 **In short**
 
 - In the Sky Volley League, `claude-opus-5-6` (1728 Elo) clearly beats `gemini-4-neon` (1407) and `claude-opus-5-5` (1304). The order of the last two is not statistically resolved, and the vendors ran in different harnesses.
+- In [Season 1 of 3v3 soccer](#3v3-soccer-season-1), `claude-opus-5-6` took 717 of 720 points from the other two models. `claude-opus-5-5` and `gemini-4-neon` cannot be told apart.
 - One blind attempt at each of the seven tasks costs `claude-opus-5-6` $22.11 at API prices. It passes every task except Crossed wires, where it completed 16 of 20 flights and needed 17.
 - Fixed opponents hide overfitting. Our own reinforcement-learning (RL) reference beats the rivals it was trained against and loses to bots it has never seen.
 
-[Benchmark matrix](#full-7-task-benchmark-matrix) · [League](#sky-volley-league-12-player-cross-model-evaluation) · [Overfitting study](#why-head-to-head-beats-fixed-rivals) · [Solvability controls](#solvability-controls-hinted-no-compiler) · [Methodology and caveats](#methodology-isolation-and-caveats) · [Archive](#archive)
+[Benchmark matrix](#full-7-task-benchmark-matrix) · [Volleyball league](#sky-volley-league-12-player-cross-model-evaluation) · [Soccer league](#3v3-soccer-season-1) · [Overfitting study](#why-head-to-head-beats-fixed-rivals) · [Solvability controls](#solvability-controls-hinted-no-compiler) · [Methodology and caveats](#methodology-isolation-and-caveats) · [Archive](#archive)
 
 ## Full 7-task benchmark matrix
+
+<div align="center">
+
+<img src="media/benchmark-overview.svg" alt="Sky Volley League Elo ladder and full 7-task Harbor suite score vs API solve cost" width="880" />
+
+</div>
 
 Performance, time and API-equivalent cost of `claude-opus-5-6` (`xhigh`). "Blind" means that the model got the task instructions and nothing else.
 
@@ -31,7 +38,7 @@ Performance, time and API-equivalent cost of `claude-opus-5-6` (`xhigh`). "Blind
 | | [3v3 squad](../harbor/tasks/squad-3v3-coordination/README.md) | 900 s | 5/7 wins, goal difference +5, teamwork gates | 7-0-0, +12 | **7-0-0, +15** | yes | 435 s (7 min) | $0.67 |
 | **Full suite** | | | | | | **6 of 7** | **3 h 25 min** | **$22.11** |
 
-Sky volley is the mean of three trials; every other row is a single trial, so read those as existence proofs and not as pass rates. The four Calibration runs used an [earlier wording of the instructions](#methodology-isolation-and-caveats) with the same graded cases and pass bars.
+Sky volley is the mean of three trials; every other row is a single trial, so read those as existence proofs and not as pass rates. The four Calibration runs used an [earlier wording of the instructions](#methodology-isolation-and-caveats) with the same graded cases and pass bars. The 3v3 squad task has since become a 60-minute league entry whose old pass bar is only a qualifier; its row shows the earlier 15-minute version. The new one is covered under [Season 1](#3v3-soccer-season-1).
 
 **How the blind bots work.** On the 60-minute tasks the model matched free flight in about 2 minutes and nose contact in about 7, and passed 23 of 24 `sky-courier` practice flights after 17 minutes, using 15 to 25% of the operation budget.
 
@@ -56,7 +63,7 @@ Three models from two vendors made three independent blind trials of 3600 s each
 | Model (3 blind trials) | Mean Elo | Trial SD | Mean time | Mean API-equivalent cost | Graded rallies vs. the 3 rivals |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | **`claude-opus-5-6`** (`xhigh`) | **1727.9** | 55.2 | 3191 s | $6.77 | 49.0 / 60 (81.7%) |
-| **`gemini-4-neon`** (`XHIGH`) | **1406.6** | 70.0 | 3600 s | ~$14.24 (est.) | 18.3 / 60 (30.6%) |
+| **`gemini-4-neon`** (`XHIGH`) | **1406.6** | 70.0 | 3600 s | ~$14.44 (est.) | 18.3 / 60 (30.6%) |
 | **`claude-opus-5-5`** (`xhigh`) | **1303.6** | 90.4 | 1075 s | $4.69 | 11.3 / 60 (18.9%) |
 
 ### All 12 players
@@ -102,10 +109,72 @@ The [raw results, manifests and all 11 model-written bots](league) are in the re
 
 ```bash
 # Recompute Elo, ANOVA, Welch t, Spearman rho and cycles from the saved results
-python3 harbor/run-volley-league.py --recompute docs/league/twelve_player_results.json
+python3 harbor/run-league.py --recompute docs/league/twelve_player_results.json
 
 # Replay all 2,640 rallies from scratch (about 4 to 6 minutes, after cargo build --release)
-python3 harbor/run-volley-league.py --manifest docs/league/twelve_player_manifest.json --out /tmp/league12.json
+python3 harbor/run-league.py --manifest docs/league/twelve_player_manifest.json --out /tmp/league12.json
+```
+
+## 3v3 soccer, Season 1
+
+One program drives three cars that cannot talk to each other. The same three models made three blind trials of 3600 s each on 26 to 28 December 2026, this time with instructions that say only the league counts. The nine squads and two scripted anchors then played a full round-robin: 40 matches per pair on 20 seeds (6001–6020, fixed before any two squads had met), colours swapped on each seed. **2,200 matches, 0 bot faults.**
+
+| Model (3 blind trials) | Mean Elo | The three trials | Mean time | Mean API-equivalent cost |
+| :--- | ---: | :---: | ---: | ---: |
+| **`claude-opus-5-6`** (`xhigh`) | **2232** | 2368, 2242, 2085 | 3316 s | $4.93 |
+| **`claude-opus-5-5`** (`xhigh`) | **1297** | 1358, 1303, 1230 | 2660 s | $4.33 |
+| **`gemini-4-neon`** (`XHIGH`) | **1257** | 1294, 1273, 1204 | 3549 s | ~$9.62 (est.) |
+
+All nine trials together cost $56.66 at API prices.
+
+### All 11 squads
+
+Bradley-Terry Elo, centred on 1500, with 95% bootstrap intervals over seeds. The last two columns show the qualifier, which decides Harbor's pass or fail and does not count for the league.
+
+| # | Squad | Model | Elo | 95% interval | Points | Qualifier wins | Goal difference |
+| ---: | :--- | :--- | ---: | :---: | ---: | ---: | ---: |
+| 1 | `opus56-t1` | `claude-opus-5-6` | **2368** | 2277 to 2470 | 95.0% | 7 of 7 | +232 |
+| 2 | `opus56-t2` | `claude-opus-5-6` | **2242** | 2140 to 2411 | 90.1% | 7 of 7 | +63 |
+| 3 | `opus56-t3` | `claude-opus-5-6` | **2085** | 1987 to 2229 | 83.9% | 7 of 7 | +63 |
+| 4 | `opus55-t1` | `claude-opus-5-5` | **1358** | 1306 to 1395 | 48.8% | 7 of 7 | +27 |
+| 5 | `opus55-t2` | `claude-opus-5-5` | **1303** | 1242 to 1348 | 43.1% | 5 of 7 | +8 |
+| 6 | `neon-t2` | `gemini-4-neon` | **1294** | 1231 to 1344 | 42.2% | 7 of 7 | +11 |
+| 7 | `neon-t1` | `gemini-4-neon` | **1273** | 1214 to 1320 | 40.0% | 5 of 7 | +6 |
+| 8 | `opus55-t3` | `claude-opus-5-5` | **1230** | 1183 to 1265 | 35.4% | 7 of 7 | +10 |
+| 9 | `neon-t3` | `gemini-4-neon` | **1204** | 1138 to 1261 | 32.6% | 5 of 7 | +4, **fail** (needs +5) |
+| 10 | `native:aerial` | scripted anchor | **1100** | 1036 to 1142 | 22.0% | — | — |
+| 11 | `native:striker` | scripted anchor | **1043** | 987 to 1079 | 16.9% | — | — |
+
+### Model against model
+
+Nine pairings of 40 matches, 360 per row. A draw gives half a point to each side.
+
+| Matchup | Points | Goals per match | Pairings won / tied / lost | Verdict |
+| :--- | ---: | :---: | :---: | :--- |
+| `claude-opus-5-6` vs. `claude-opus-5-5` | **359 – 1** | 4.94 – 0.12 | 9 / 0 / 0 | clear separation |
+| `claude-opus-5-6` vs. `gemini-4-neon` | **358 – 2** | 4.53 – 0.16 | 9 / 0 / 0 | clear separation |
+| `claude-opus-5-5` vs. `gemini-4-neon` | **177 – 183** | 1.13 – 1.21 | 5 / 0 / 4 | **not resolved** (Welch t = 0.86, p ≈ 0.44) |
+
+- **Second place is open.** `claude-opus-5-5` has the higher mean Elo only because it beat the scripted anchors more clearly. In direct matches `gemini-4-neon` was three points ahead, and the trials of the two models overlap.
+- **The size of the gap is not precise.** The top squads lost almost no matches to the others, so an Elo difference of more than 900 points is an extrapolation. "717 of 720 points" is the firmer statement.
+- **Tuned kickoffs help, but do not explain the result.** In one seed of replays, `opus56-t2` scored 64% of its goals against the other models within 8 seconds of a kickoff and `opus56-t1` 26%. `opus56-t3` scored 3% that way and still took 237 of 240 points from them.
+- **Stability.** Spearman ρ = 0.964 between the two halves of the seeds. 7 of 165 trios form a cycle. Blue won 1,082 of 2,179 decided matches.
+
+### Conditions and caveats
+
+- **Different harnesses, again.** The Claude models ran in the macOS sandbox of [`harbor/run-pilot.sh`](../harbor/run-pilot.sh), `gemini-4-neon` in Antigravity subagents without a sandbox, held to the same rules by instruction and audit. The season therefore compares models together with their harness. None of the trials ran in the Linux container that the [league rules](DESIGN.md#league-rules) ask for.
+- **Audit.** All nine transcripts were checked: right model, 0 network calls, 0 compiler invocations, 0 reads outside the working directory.
+- **One controller per squad.** The instructions asked for a single `bot.js` that drives all three cars. Since version 2.4.0 of the task a squad may have a different controller in each car.
+- **Unused time.** All three `claude-opus-5-5` trials stopped by their own choice with 11 to 21 minutes left.
+- **Design role of a contestant.** `claude-opus-5-6`, which won, also helped to design the league, write the task instructions, run the season and write this report. Its trials started without any of that history.
+- **Cost of `gemini-4-neon`** is estimated from transcript tokens, as for [volleyball](#methodology-isolation-and-caveats): $10.48, $9.09 and $9.29.
+
+The [squads, manifest and every match](league/soccer_season1) are in the repository:
+
+```bash
+python3 harbor/run-league.py --recompute docs/league/soccer_season1/results.json
+# Play all 2,200 matches again (about 30 minutes on 10 cores, after cargo build --release)
+python3 harbor/run-league.py --manifest docs/league/soccer_season1/manifest.json --out /tmp/season1.json
 ```
 
 ## Why head-to-head beats fixed rivals
@@ -127,7 +196,7 @@ Before the cross-model league, seven existing `sky-volley` players met in a roun
 
 There were no cycles in either seed set or the combined results, Spearman ρ between the sets was 0.9643, and the server won 57.3% of rallies. Elo is centred on 1500 within each player pool, so these ratings cannot be compared with those of the 12-player league.
 
-Recompute with `python3 harbor/run-volley-league.py --recompute docs/league/seven_player_results.json`.
+Recompute with `python3 harbor/run-league.py --recompute docs/league/seven_player_results.json`.
 
 ## Solvability controls (hinted, no compiler)
 
@@ -143,11 +212,13 @@ All three tasks can be solved in under an hour without `g++`. Each run built Web
 
 ## Methodology, isolation and caveats
 
+This section covers the volleyball league and the solo tasks. The conditions of the soccer season are listed [with its results](#conditions-and-caveats).
+
 **Frozen suite.** The league, Adaptive Control and hinted runs all used the suite as frozen at tag `v2.2.0` (commit `4bb78ef`). The four Calibration runs (2026-12-22) came before the freeze. Their instructions did not yet state the container limits, the 0.1 s minimum boost burn or exact operation costs, and host compilers were not yet blocked, though the transcripts contain no compiler command. Their graded cases and pass bars have not changed since.
 
 **Where the runs executed.** On a 10-core macOS host, not inside the `linux/amd64` task containers. CI separately verified all seven containers (oracle 1.0, nop 0.0, isolation and probe limits; run `51521961719`).
 
-**Costs** are API-equivalent USD as reported by the CLI for Claude, and estimated from archived transcript token counts for `gemini-4-neon` (`723k–780k` uncached input, `35.1M–40.1M` cached input, and `414k–443k` output tokens across the three trials at published `$3.00 / $0.15 / $15.00` per 1M rates: `$13.64`, `$14.76`, `$14.33`, mean `~$14.24`). The suite total adds the Sky volley mean to one run of each other task.
+**Costs** are API-equivalent USD as reported by the CLI for Claude, and estimated from archived transcript token counts for `gemini-4-neon` (`730k–787k` uncached input, `35.6M–40.6M` cached input, and `421k–450k` output tokens across the three volleyball trials at published `$3.00 / $0.15 / $15.00` per 1M rates: `$13.85`, `$14.95`, `$14.53`, mean `~$14.44`). The suite total adds the Sky volley mean to one run of each other task.
 
 **Audit.** The transcripts of all nine league trials and of the blind `sky-courier` and `crossed-wires` runs were checked: 0 outside reads, 0 web or network calls by the agent, 0 compiler invocations, 0 leaks of hidden rival code and 0 runtime bot faults. The three hinted runs also used no compiler or network and had 0 bot faults. Raw transcripts stay out of the repository until [`scripts/scrub-pilot-runs.py`](../scripts/scrub-pilot-runs.py) has cleaned them for release.
 

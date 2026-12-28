@@ -7,8 +7,8 @@ use crate::stepper::Stepper;
 use anyhow::Result;
 use chrono::Utc;
 use rocket_bench_protocol::{
-    BOT_HZ, BotController, BotIntent, BotObservation, CUSTOM_PROFILE, CarActivity, CarControls,
-    CarFrame, CarMoment, EventKind, GoalBreakdown, MatchDiagnostics, MatchEvent, MatchMeta,
+    BOT_HZ, BotController, BotIntent, BotObservation, CUSTOM_PROFILE, CarActivity, CarController,
+    CarControls, CarFrame, CarMoment, EventKind, GoalBreakdown, MatchDiagnostics, MatchEvent, MatchMeta,
     MatchStats, PROTOCOL_VERSION, ReplayFile, ReplayFrame, ReplayHeader, STANDARD_PROFILE,
     TICKS_PER_BOT_STEP, Team, arena_dims, deterministic_match_id,
 };
@@ -70,6 +70,22 @@ pub struct BotSlot {
     pub controller: Box<dyn BotController>,
 }
 
+/// What a team is called: the name its controllers share, or all of them if they have none in common.
+/// Controllers out of one squad folder are named `<squad>/<file>`.
+pub fn team_name(cars: &[&str]) -> String {
+    let Some(first) = cars.first() else {
+        return "none".into();
+    };
+    let squad = first.rsplit_once('/').map(|(squad, _)| squad);
+    if squad.is_some() && cars.iter().all(|c| c.rsplit_once('/').map(|(s, _)| s) == squad) {
+        return squad.unwrap_or_default().to_string();
+    }
+    if cars.iter().all(|c| c == first) {
+        return first.to_string();
+    }
+    cars.join(" + ")
+}
+
 /// Run a full match with an optional live frame streaming callback.
 ///
 /// Given the same config and bots, every frame is reproduced exactly on the same build.
@@ -94,16 +110,15 @@ where
         .collect();
     let mut stepper = Stepper::new(roster.clone(), config.seed, config.mutators.car_max_speed);
 
-    let blue_bot_name = slots
+    let controllers: Vec<CarController> = roster
         .iter()
-        .find(|s| s.team == Team::Blue)
-        .map(|s| s.controller.id().to_string())
-        .unwrap_or_else(|| "none".to_string());
-    let orange_bot_name = slots
-        .iter()
-        .find(|s| s.team == Team::Orange)
-        .map(|s| s.controller.id().to_string())
-        .unwrap_or_else(|| "none".to_string());
+        .zip(&slots)
+        .map(|(&(car_id, team), slot)| CarController { car_id, team, bot: slot.controller.id().to_string() })
+        .collect();
+    let name_of = |team| {
+        team_name(&controllers.iter().filter(|c| c.team == team).map(|c| c.bot.as_str()).collect::<Vec<_>>())
+    };
+    let (blue_bot_name, orange_bot_name) = (name_of(Team::Blue), name_of(Team::Orange));
 
     let mut events: Vec<MatchEvent> = Vec::new();
     let mut stats = MatchStats::default();
@@ -159,6 +174,7 @@ where
         seed: config.seed,
         blue_bot: blue_bot_name,
         orange_bot: orange_bot_name,
+        controllers,
         final_score_blue: 0,
         final_score_orange: 0,
         winner: None,
@@ -787,6 +803,7 @@ pub fn build_diagnostics(replay: &ReplayFile) -> MatchDiagnostics {
         duration_secs: replay.header.duration_secs,
         blue_bot: replay.header.blue_bot.clone(),
         orange_bot: replay.header.orange_bot.clone(),
+        controllers: replay.header.controllers.clone(),
         score_blue: replay.header.final_score_blue,
         score_orange: replay.header.final_score_orange,
         winner: replay.header.winner,
@@ -800,6 +817,16 @@ pub fn build_diagnostics(replay: &ReplayFile) -> MatchDiagnostics {
 mod tests {
     use super::*;
     use crate::IdleBot;
+
+    #[test]
+    fn a_team_is_named_after_what_its_controllers_share() {
+        assert_eq!(team_name(&[]), "none");
+        assert_eq!(team_name(&["js:bot", "js:bot", "js:bot"]), "js:bot");
+        assert_eq!(team_name(&["js:app/car1", "js:app/bot", "js:app/car3"]), "js:app");
+        assert_eq!(team_name(&["js:app/bot", "js:app/bot"]), "js:app");
+        assert_eq!(team_name(&["js:a", "native:aerial", "js:a"]), "js:a + native:aerial + js:a");
+        assert_eq!(team_name(&["js:app/bot", "js:b"]), "js:app/bot + js:b");
+    }
 
     #[test]
     fn replay_header_names_the_physics_world() {

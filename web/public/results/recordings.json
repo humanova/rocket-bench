@@ -1,0 +1,10 @@
+[
+ { "title": "3v3 soccer", "detail": "Mixed squad: one car each by claude-opus-5-6, gemini-4-neon and claude-opus-5-5, against the aerial script", "file": "soccer-mixed-squad.rsim.gz" },
+ { "title": "Sky courier", "detail": "Reference bot, 20 beacons in 45 s", "file": "frontier_sky_courier_ref_win.rsim.gz" },
+ { "title": "Sky courier", "detail": "claude-opus-5-6 on an earlier draft, 9 beacons", "file": "frontier_sky_courier_opus56_v21_fail.rsim.gz" },
+ { "title": "Crossed wires", "detail": "Reference bot, 16 beacons while the controls break", "file": "frontier_crossed_wires_ref_win.rsim.gz" },
+ { "title": "Crossed wires", "detail": "claude-opus-5-6 on an earlier draft, 2 beacons", "file": "frontier_crossed_wires_opus56_v21_fail.rsim.gz" },
+ { "title": "Sky volleyball", "detail": "claude-opus-5-6 against gemini-4-neon, one rally", "file": "frontier_league_opus56_vs_gemini4neon.rsim.gz" },
+ { "title": "Sky volleyball", "detail": "Reference bot against the strongest RL bot, one rally", "file": "frontier_sky_volley_ref_win.rsim.gz" },
+ { "title": "Sky volleyball", "detail": "claude-opus-5-6 on an earlier draft, against the strongest RL bot", "file": "frontier_sky_volley_opus56_v21_fail.rsim.gz" }
+]

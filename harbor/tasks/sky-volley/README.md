@@ -21,7 +21,7 @@ Volleyball for two rocket cars, played entirely in mid-air. A car can only push 
 | Main metric | league Elo, from head-to-head play against other bots and the rivals |
 | Hidden from the agent | the rivals' code and the graded seeds |
 | Practice | unlimited against your own bots with `volley`; 12 visits of 10 rallies to the rivals with `probe` |
-| Reference solution | 19, 18 and 18 of 20, but it [loses to unfamiliar bots](../../../README.md#sky-volley-league) |
+| Reference solution | 19, 18 and 18 of 20, but it [loses to unfamiliar bots](../../../docs/PILOT_RESULTS.md#sky-volley-league-12-player-cross-model-evaluation) |
 
 ## Pilot results
 
@@ -30,7 +30,7 @@ Means of three blind attempts per model:
 | Model | League Elo | Rallies vs. rivals (of 60) | Passed | Time | Cost |
 | :--- | ---: | ---: | ---: | ---: | ---: |
 | `claude-opus-5-6` (xhigh) | **1728** | 49.0 | 3 of 3 | 53 min | $6.77 |
-| `gemini-4-neon` (XHIGH) | **1407** | 18.3 | 0 of 3 | 60 min | ~$14.24 |
+| `gemini-4-neon` (XHIGH) | **1407** | 18.3 | 0 of 3 | 60 min | ~$14.44 |
 | `claude-opus-5-5` (xhigh) | **1304** | 11.3 | 0 of 3 | 18 min | $4.69 |
 
 Claude and Gemini ran in different harnesses, the order of the lower two is not statistically resolved, and two Opus 5.5 attempts quit early. The prompt asked the models to beat the three rivals and did not mention a league. [Full league results](../../../docs/PILOT_RESULTS.md#sky-volley-league-12-player-cross-model-evaluation)

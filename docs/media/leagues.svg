@@ -1,0 +1,96 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1120" height="416" viewBox="0 0 1120 416" role="img" aria-label="Elo in both leagues. 3v3 soccer: claude-opus-5-6 2232, claude-opus-5-5 1297, gemini-4-neon 1257, Aerial script 1100, Striker script 1043; Sky volleyball: claude-opus-5-6 1728, RL bot, 500M steps 1718, RL bot, 100M steps 1550, RL bot, 20M steps 1417, gemini-4-neon 1407, claude-opus-5-5 1304">
+<style>
+text { font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif; font-size: 13px; fill: #0f172a; }
+.title { font-size: 17px; font-weight: 700; }
+.sub { font-size: 12px; fill: #64748b; }
+.model { font-weight: 650; }
+.anchor { fill: #64748b; }
+.grid { stroke: #e8edf3; }
+.range { stroke: #93b4f5; stroke-width: 2; }
+.model-dot { fill: #2563eb; stroke: #fff; stroke-width: 2; }
+.anchor-dot { fill: #fff; stroke: #64748b; stroke-width: 2; }
+</style>
+<rect x="0.75" y="0.75" width="1118.5" height="414.5" rx="12" fill="#fff" stroke="#e2e8f0" stroke-width="1.5"/>
+<line x1="560" y1="24" x2="560" y2="368" stroke="#e2e8f0"/>
+<text x="28" y="40" class="title">3v3 soccer</text>
+<text x="28" y="60" class="sub">Elo from 2,200 matches, everyone against everyone</text>
+<line x1="170.0" y1="84" x2="170.0" y2="344" class="grid"/>
+<text x="170.0" y="362" text-anchor="middle" class="sub">1000</text>
+<line x1="214.3" y1="84" x2="214.3" y2="344" class="grid"/>
+<text x="214.3" y="362" text-anchor="middle" class="sub">1200</text>
+<line x1="258.6" y1="84" x2="258.6" y2="344" class="grid"/>
+<text x="258.6" y="362" text-anchor="middle" class="sub">1400</text>
+<line x1="302.9" y1="84" x2="302.9" y2="344" class="grid"/>
+<text x="302.9" y="362" text-anchor="middle" class="sub">1600</text>
+<line x1="347.1" y1="84" x2="347.1" y2="344" class="grid"/>
+<text x="347.1" y="362" text-anchor="middle" class="sub">1800</text>
+<line x1="391.4" y1="84" x2="391.4" y2="344" class="grid"/>
+<text x="391.4" y="362" text-anchor="middle" class="sub">2000</text>
+<line x1="435.7" y1="84" x2="435.7" y2="344" class="grid"/>
+<text x="435.7" y="362" text-anchor="middle" class="sub">2200</text>
+<line x1="480.0" y1="84" x2="480.0" y2="344" class="grid"/>
+<text x="480.0" y="362" text-anchor="middle" class="sub">2400</text>
+<text x="154" y="117.5" text-anchor="end" class="model">claude-opus-5-6</text>
+<line x1="410.2" y1="113.0" x2="472.9" y2="113.0" class="range"/>
+<circle cx="472.9" cy="113.0" r="5.5" class="model-dot"/>
+<circle cx="445.0" cy="113.0" r="5.5" class="model-dot"/>
+<circle cx="410.2" cy="113.0" r="5.5" class="model-dot"/>
+<text x="532" y="117.5" text-anchor="end" class="model">2232</text>
+<text x="154" y="159.5" text-anchor="end" class="model">claude-opus-5-5</text>
+<line x1="220.9" y1="155.0" x2="249.3" y2="155.0" class="range"/>
+<circle cx="249.3" cy="155.0" r="5.5" class="model-dot"/>
+<circle cx="237.1" cy="155.0" r="5.5" class="model-dot"/>
+<circle cx="220.9" cy="155.0" r="5.5" class="model-dot"/>
+<text x="532" y="159.5" text-anchor="end" class="model">1297</text>
+<text x="154" y="201.5" text-anchor="end" class="model">gemini-4-neon</text>
+<line x1="215.2" y1="197.0" x2="235.1" y2="197.0" class="range"/>
+<circle cx="230.4" cy="197.0" r="5.5" class="model-dot"/>
+<circle cx="235.1" cy="197.0" r="5.5" class="model-dot"/>
+<circle cx="215.2" cy="197.0" r="5.5" class="model-dot"/>
+<text x="532" y="201.5" text-anchor="end" class="model">1257</text>
+<text x="154" y="243.5" text-anchor="end" class="anchor">Aerial script</text>
+<circle cx="192.1" cy="239.0" r="5.5" class="anchor-dot"/>
+<text x="532" y="243.5" text-anchor="end" class="anchor">1100</text>
+<text x="154" y="285.5" text-anchor="end" class="anchor">Striker script</text>
+<circle cx="179.5" cy="281.0" r="5.5" class="anchor-dot"/>
+<text x="532" y="285.5" text-anchor="end" class="anchor">1043</text>
+<text x="588" y="40" class="title">Sky volleyball</text>
+<text x="588" y="60" class="sub">Elo from 2,640 rallies, everyone against everyone</text>
+<line x1="730.0" y1="84" x2="730.0" y2="344" class="grid"/>
+<text x="730.0" y="362" text-anchor="middle" class="sub">1200</text>
+<line x1="833.3" y1="84" x2="833.3" y2="344" class="grid"/>
+<text x="833.3" y="362" text-anchor="middle" class="sub">1400</text>
+<line x1="936.7" y1="84" x2="936.7" y2="344" class="grid"/>
+<text x="936.7" y="362" text-anchor="middle" class="sub">1600</text>
+<line x1="1040.0" y1="84" x2="1040.0" y2="344" class="grid"/>
+<text x="1040.0" y="362" text-anchor="middle" class="sub">1800</text>
+<text x="714" y="117.5" text-anchor="end" class="model">claude-opus-5-6</text>
+<line x1="972.3" y1="113.0" x2="1028.6" y2="113.0" class="range"/>
+<circle cx="1007.5" cy="113.0" r="5.5" class="model-dot"/>
+<circle cx="1028.6" cy="113.0" r="5.5" class="model-dot"/>
+<circle cx="972.3" cy="113.0" r="5.5" class="model-dot"/>
+<text x="1092" y="117.5" text-anchor="end" class="model">1728</text>
+<text x="714" y="159.5" text-anchor="end" class="anchor">RL bot, 500M steps</text>
+<circle cx="997.6" cy="155.0" r="5.5" class="anchor-dot"/>
+<text x="1092" y="159.5" text-anchor="end" class="anchor">1718</text>
+<text x="714" y="201.5" text-anchor="end" class="anchor">RL bot, 100M steps</text>
+<circle cx="910.8" cy="197.0" r="5.5" class="anchor-dot"/>
+<text x="1092" y="201.5" text-anchor="end" class="anchor">1550</text>
+<text x="714" y="243.5" text-anchor="end" class="anchor">RL bot, 20M steps</text>
+<circle cx="842.1" cy="239.0" r="5.5" class="anchor-dot"/>
+<text x="1092" y="243.5" text-anchor="end" class="anchor">1417</text>
+<text x="714" y="285.5" text-anchor="end" class="model">gemini-4-neon</text>
+<line x1="804.9" y1="281.0" x2="876.2" y2="281.0" class="range"/>
+<circle cx="876.2" cy="281.0" r="5.5" class="model-dot"/>
+<circle cx="829.7" cy="281.0" r="5.5" class="model-dot"/>
+<circle cx="804.9" cy="281.0" r="5.5" class="model-dot"/>
+<text x="1092" y="285.5" text-anchor="end" class="model">1407</text>
+<text x="714" y="327.5" text-anchor="end" class="model">claude-opus-5-5</text>
+<line x1="730.0" y1="323.0" x2="815.8" y2="323.0" class="range"/>
+<circle cx="804.9" cy="323.0" r="5.5" class="model-dot"/>
+<circle cx="815.8" cy="323.0" r="5.5" class="model-dot"/>
+<circle cx="730.0" cy="323.0" r="5.5" class="model-dot"/>
+<text x="1092" y="327.5" text-anchor="end" class="model">1304</text>
+<circle cx="34" cy="390" r="5.5" class="model-dot"/><text x="46" y="394" class="sub">One bot of that model; the number is the mean of its three</text>
+<circle cx="394" cy="390" r="5.5" class="anchor-dot"/><text x="406" y="394" class="sub">Fixed opponent. The two leagues have separate Elo scales.</text>
+</svg>

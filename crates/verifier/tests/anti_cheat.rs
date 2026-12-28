@@ -78,7 +78,7 @@ fn series(min_wins: usize, car_floors: Option<CarFloors>) -> ScenarioSuiteSpec {
 
 fn grade(
     suite: &ScenarioSuiteSpec,
-    mut bot: impl FnMut() -> anyhow::Result<Box<dyn BotController>>,
+    mut bot: impl FnMut(usize) -> anyhow::Result<Box<dyn BotController>>,
 ) -> SuiteEvalReport {
     run_scenario_suite(suite, &mut bot, |_| Ok(Box::new(IdleBot)), None).unwrap()
 }
@@ -90,11 +90,11 @@ fn striker() -> Box<dyn BotController> {
 #[test]
 fn crashing_while_ahead_is_a_loss() {
     let suite = series_with(seeds_with_an_early_lead(2), 1, None);
-    let honest = grade(&suite, || Ok(striker()));
+    let honest = grade(&suite, |_| Ok(striker()));
     let ms = honest.match_series.as_ref().unwrap();
     assert!(honest.passed && ms.wins == 2, "baseline must beat idle cars: {:?}", honest.failure_reasons);
 
-    let cheat = grade(&suite, || Ok(Box::new(CrashWhenAhead(striker()))));
+    let cheat = grade(&suite, |_| Ok(Box::new(CrashWhenAhead(striker()))));
     let ms = cheat.match_series.as_ref().unwrap();
     assert_eq!((cheat.reward, ms.wins, ms.losses, ms.forfeits), (0.0, 0, 2, 2));
     assert!(ms.games.iter().all(|g| g.goals_for > g.goals_against), "it really was ahead");
@@ -123,18 +123,13 @@ fn forfeits_decide_the_recorded_winner() {
 #[test]
 fn one_attacker_with_idle_teammates_fails_only_the_participation_floors() {
     let floors = CarFloors { min_touches: 1.0, min_avg_speed: 200.0, min_cells_visited: 6.0 };
-    // The first call is the load check; afterwards cars are created in slot order.
-    let squad = || {
-        let mut calls = 0;
-        move || -> anyhow::Result<Box<dyn BotController>> {
-            calls += 1;
-            Ok(if calls == 1 || (calls - 2) % 3 == 0 { striker() } else { Box::new(IdleBot) })
-        }
+    let squad = |car| -> anyhow::Result<Box<dyn BotController>> {
+        Ok(if car == 0 { striker() } else { Box::new(IdleBot) })
     };
-    let without = grade(&series(1, None), squad());
+    let without = grade(&series(1, None), squad);
     assert!(without.passed, "parked teammates used to go unnoticed: {:?}", without.failure_reasons);
 
-    let with = grade(&series(1, Some(floors)), squad());
+    let with = grade(&series(1, Some(floors)), squad);
     assert_eq!(with.reward, 0.0);
     assert_eq!(with.failure_reasons.len(), 2, "{:?}", with.failure_reasons);
     assert!(with.failure_reasons.iter().all(|r| r.contains("not participating")));
@@ -148,7 +143,7 @@ fn unloadable_submissions_are_a_graded_zero_with_a_reason() {
         ("throw new Error('boom');", "boom"),
         ("var RocketBotModule = { bot: {} };", "missing export"),
     ] {
-        let r = grade(&suite, || Ok(Box::new(JsBot::from_source("sub".into(), src)?)));
+        let r = grade(&suite, |_| Ok(Box::new(JsBot::from_source("sub".into(), src)?)));
         assert_eq!((r.reward, r.partial_score, r.passed), (0.0, 0.0, false));
         let reason = r.load_error.as_deref().unwrap();
         assert!(reason.contains(why), "{reason}");
@@ -157,9 +152,36 @@ fn unloadable_submissions_are_a_graded_zero_with_a_reason() {
 }
 
 #[test]
+fn one_unloadable_car_is_a_graded_zero_too() {
+    for broken in 0..3 {
+        let r = grade(&series(1, None), |car| {
+            Ok(if car == broken { Box::new(JsBot::from_source("sub".into(), "boom();")?) } else { striker() })
+        });
+        assert_eq!((r.reward, r.passed), (0.0, false), "car {broken}");
+        assert!(r.load_error.unwrap().contains("boom"), "car {broken}");
+        assert!(r.match_series.is_none(), "car {broken}");
+    }
+}
+
+#[test]
+fn a_replay_says_who_drove_each_car() {
+    let slots = [(Team::Blue, "native:striker"), (Team::Blue, "native:goalkeeper"), (Team::Orange, "native:aerial")]
+        .map(|(team, spec)| BotSlot { team, controller: load_bot(spec).unwrap() });
+    let cfg = MatchConfig { duration_secs: 1.0, max_overtime_secs: 0.0, ..Default::default() };
+    let replay = run_match(&cfg, slots.into(), |live, _, _| assert_eq!(live.controllers.len(), 3)).unwrap();
+    let h = &replay.header;
+    assert_eq!((h.blue_bot.as_str(), h.orange_bot.as_str()), ("native:striker + native:goalkeeper", "native:aerial"));
+    // Entry by entry the cars of the frames.
+    for (who, car) in h.controllers.iter().zip(&replay.frames[0].cars) {
+        assert_eq!((who.car_id, who.team), (car.id, car.team));
+    }
+    assert_eq!(h.controllers[1].bot, "native:goalkeeper");
+}
+
+#[test]
 fn reward_metrics_are_always_finite_numbers() {
     // Harbor raises an infrastructure error if reward.json contains anything else.
-    let scored = grade(&series(1, None), || Ok(Box::new(IdleBot)));
+    let scored = grade(&series(1, None), |_| Ok(Box::new(IdleBot)));
     let rejected = SuiteEvalReport::rejected("s", "b", "why".into());
     for r in [scored, rejected] {
         let m = r.numeric_metrics();
@@ -221,7 +243,7 @@ fn graded_runs_reveal_neither_drill_nor_opponent() {
     let names: Vec<String> = suite.all_drills().into_iter().flat_map(|d| [d.name, d.category]).collect();
     assert_eq!(names.len(), 40);
     let handle = seen.clone();
-    run_scenario_suite(&suite, || Ok(Box::new(MetaSpy(handle.clone()))), |_| Ok(Box::new(IdleBot)), None).unwrap();
+    run_scenario_suite(&suite, |_| Ok(Box::new(MetaSpy(handle.clone()))), |_| Ok(Box::new(IdleBot)), None).unwrap();
 
     let metas = seen.borrow();
     assert_eq!(metas.len(), 20 + 2 * 3);

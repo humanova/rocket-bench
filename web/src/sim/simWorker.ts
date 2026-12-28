@@ -107,7 +107,10 @@ let wasm: WasmRocketSim | null = null;
 let wasmInitPromise: Promise<WasmRocketSim> | null = null;
 let stateBufPtr = 0;
 let padBufPtr = 0;
-let originUrl = self.location?.origin || "";
+// The site may live in a subfolder (GitHub Pages serves it under /rocket-bench/), so the domain alone is not enough
+let originUrl = self.location?.origin
+  ? new URL(import.meta.env.BASE_URL, self.location.origin).href.replace(/\/$/, "")
+  : "";
 let catalogMap = new Map<string, BotCatalogMeta>();
 const factoryCache = new Map<string, () => BotInstance>();
 const codeFetchInflight = new Map<string, Promise<() => BotInstance>>();
@@ -118,7 +121,9 @@ let tabHidden = false;
 let runToken = 0; // increments on every mode/match switch to cleanly abort prior loop
 
 const SHOWCASE_PAIRS: [string, string][] = [
+  ["claude-opus-5-6", "gemini-4-neon-xhigh"],
   ["gemini-4-neon-xhigh", "claude-opus-5-5"],
+  ["claude-opus-5-5", "claude-opus-5-6"],
   ["pro-air-striker", "gemini-4-neon-xhigh"],
   ["pro-air-striker", "pro-grand-tactician"],
   ["claude-opus-5-5", "pro-grand-tactician"],

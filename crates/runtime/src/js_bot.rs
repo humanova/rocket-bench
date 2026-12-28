@@ -74,7 +74,8 @@ pub struct JsBot {
     tick_ops: u64,
 }
 
-/// Render a QuickJS failure as `TypeError: message (at step (bot.js:12:7))`.
+/// Render a QuickJS failure as `TypeError: message (at step (bot.js:12:7))`. Frames of the bot are the ones in a
+/// `.js` or `.mjs` file.
 fn describe_js_error(err: CaughtError<'_>) -> String {
     match err {
         CaughtError::Exception(ex) => {
@@ -86,7 +87,7 @@ fn describe_js_error(err: CaughtError<'_>) -> String {
             if let Some(frame) = ex
                 .stack()
                 .as_deref()
-                .and_then(|s| s.lines().map(str::trim).find(|l| l.contains("bot.js")))
+                .and_then(|s| s.lines().map(str::trim).find(|l| l.contains("js:")))
             {
                 out.push_str(&format!(" ({frame})"));
             }
@@ -117,10 +118,16 @@ impl JsBot {
             .file_stem()
             .and_then(|s| s.to_str())
             .unwrap_or("js-bot");
-        Self::from_source(format!("js:{stem}"), &source)
+        let file = path.file_name().and_then(|s| s.to_str()).unwrap_or("bot.js");
+        Self::from_named_source(format!("js:{stem}"), file, &source)
     }
 
     pub fn from_source(id: String, source: &str) -> Result<Self> {
+        Self::from_named_source(id, "bot.js", source)
+    }
+
+    /// `file` is what error messages call the script.
+    fn from_named_source(id: String, file: &str, source: &str) -> Result<Self> {
         let runtime = Runtime::new().context("Failed to create QuickJS runtime")?;
         runtime.set_memory_limit(DEFAULT_JS_MEM_LIMIT_BYTES);
         runtime.set_max_stack_size(DEFAULT_JS_STACK_LIMIT_BYTES);
@@ -138,7 +145,7 @@ impl JsBot {
         budget.arm(DEFAULT_JS_INIT_OPS);
         let loaded = context.with(|ctx| {
             eval_script(&ctx, "rocket-bench-prelude", PRELUDE)?;
-            eval_script(&ctx, "bot.js", source)?;
+            eval_script(&ctx, file, source)?;
             eval_script(&ctx, "rocket-bench-bootstrap", BOOTSTRAP)
         });
         if let Err(err) = loaded {

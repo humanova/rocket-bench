@@ -201,7 +201,7 @@ function netPanel(w: number, h: number): THREE.PlaneGeometry {
 }
 
 export type PlanVisibilityMode = "auto" | "always" | "off";
-export type CinemaCamPreset = "none" | "hero_sweep" | "low_orbit" | "aerial_pov" | "volley_fixed" | "courier_close";
+export type CinemaCamPreset = "none" | "hero_sweep" | "low_orbit" | "aerial_pov" | "volley_fixed" | "courier_close" | "goal_fixed";
 
 export interface SceneOverlaySettings {
   planMode: PlanVisibilityMode;
@@ -211,7 +211,8 @@ export interface SceneOverlaySettings {
 export interface ProjectedCarOverlay {
   carId: number;
   team: Team;
-  botName: string;
+  /** Set only if the cars of this team have different controllers. */
+  driver: string;
   carX: number;
   carY: number;
   tagX: number;
@@ -296,7 +297,11 @@ const OVERLAY_EDGE_FADE_PX = 26;
 const MAX_PATH_PTS = 16;
 const MAX_BALL_PRED_PTS = 25;
 
+/** Metres between two trail points that no car can drive in between. */
+const TRAIL_JUMP = 5;
+
 interface CarVisual {
+  team: Team;
   group: THREE.Group;
   groundMarker: THREE.Mesh;
   flameGroup: THREE.Group;
@@ -412,7 +417,7 @@ export class ArenaScene {
   private sharedGroundMarkerGeo: THREE.RingGeometry;
   private sharedTargetDiscGeo: THREE.RingGeometry;
 
-  private botNames: Record<Team, string> = { blue: "Blue", orange: "Orange" };
+  private drivers = new Map<number, string>();
 
   // Camera state
   private cameraMode: CameraMode = "auto";
@@ -1449,6 +1454,21 @@ export class ArenaScene {
     return { group, ballVisual, groundRing, dropLine, dropPositions };
   }
 
+  /** Car numbers are reused from match to match, and the same number can belong to the other team. */
+  private carVisual(car: CarFrame): CarVisual {
+    let vis = this.cars.get(car.id);
+    if (vis && vis.team !== car.team) {
+      this.disposeCarVisual(vis);
+      this.cars.delete(car.id);
+      vis = undefined;
+    }
+    if (!vis) {
+      vis = this.createCarVisual(car);
+      this.cars.set(car.id, vis);
+    }
+    return vis;
+  }
+
   private createCarVisual(car: CarFrame): CarVisual {
     const isBlue = car.team === "blue";
     const bodyColor = isBlue ? COLOR_BLUE : COLOR_ORANGE;
@@ -1595,6 +1615,7 @@ export class ArenaScene {
     this.scene.add(intentGroup);
 
     return {
+      team: car.team,
       group,
       groundMarker,
       flameGroup,
@@ -1619,8 +1640,8 @@ export class ArenaScene {
     };
   }
 
-  public setBotNames(blue: string, orange: string): void {
-    this.botNames = { blue, orange };
+  public setDrivers(names: Map<number, string>): void {
+    this.drivers = names;
   }
 
   public setCinemaConfig(
@@ -1914,11 +1935,7 @@ export class ArenaScene {
       if (jumped) this.clearTrails();
 
       for (const car of curr.cars) {
-        let vis = this.cars.get(car.id);
-        if (!vis) {
-          vis = this.createCarVisual(car);
-          this.cars.set(car.id, vis);
-        }
+        const vis = this.carVisual(car);
         if (car.intent) {
           vis.lastIntent = car.intent;
           vis.intentDirty = true;
@@ -1929,6 +1946,11 @@ export class ArenaScene {
           if (boosting) {
             const p = simToThree(car.pos, this.tmpVec);
             const yVal = Math.max(0.22, p.y + 0.16);
+            // No streaks across the pitch when a car is put back for a kickoff or serve.
+            const last = (vis.trailCount - 1) * 3;
+            if (last >= 0 && Math.hypot(p.x - vis.trailPts[last], p.z - vis.trailPts[last + 2]) > TRAIL_JUMP) {
+              vis.trailCount = 0;
+            }
             if (vis.trailCount < maxTrail) {
               const o = vis.trailCount * 3;
               vis.trailPts[o] = p.x;
@@ -2160,11 +2182,7 @@ export class ArenaScene {
     for (let i = 0; i < curr.cars.length; i++) {
       const car = curr.cars[i];
       this.tmpSeenIds.add(car.id);
-      let vis = this.cars.get(car.id);
-      if (!vis) {
-        vis = this.createCarVisual(car);
-        this.cars.set(car.id, vis);
-      }
+      const vis = this.carVisual(car);
 
       const prevCar = this.tmpPrevCars.get(car.id) ?? car;
       simToThree(prevCar.pos, this.tmpVec);
@@ -2494,7 +2512,7 @@ export class ArenaScene {
         item = {
           carId: 0,
           team: "blue",
-          botName: "",
+          driver: "",
           carX: 0,
           carY: 0,
           tagX: 0,
@@ -2517,7 +2535,7 @@ export class ArenaScene {
       }
       item.carId = car.id;
       item.team = car.team;
-      item.botName = this.botNames[car.team];
+      item.driver = this.drivers.get(car.id) ?? "";
       item.carX = sx;
       item.carY = sy;
       item.tagX = THREE.MathUtils.clamp(sx + dirX * offX, padX, Math.max(padX, w - padX));
@@ -2573,6 +2591,15 @@ export class ArenaScene {
         // frames both halves cleanly with zero pan jitter (also yields huge GIF compression wins).
         this.camPos.set(35.5, 16.8, 5.5);
         this.camLook.set(0.0, 9.8, 0.0);
+        this.camera.position.copy(this.camPos);
+        this.camera.lookAt(this.camLook);
+        return;
+      }
+
+      if (this.cinemaCam === "goal_fixed") {
+        // Locked-off shot of the orange goal. Like volley_fixed, a still background keeps GIFs small.
+        this.camPos.set(7, 7.5, -HL + 27);
+        this.camLook.set(1.5, 5.2, -HL);
         this.camera.position.copy(this.camPos);
         this.camera.lookAt(this.camLook);
         return;

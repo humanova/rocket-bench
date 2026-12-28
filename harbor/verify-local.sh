@@ -11,8 +11,8 @@
 #                          v1.1: unadapted pro bots, a squad with parked cars
 #                          v2:   everything in harbor/ablations/<task>/
 #
-# verify-local.sh [task...] checks only the named tasks. The v1.1 and the v2 tasks run side by side, because
-# grading the former keeps one core busy and grading the latter all others.
+# verify-local.sh [task...] checks only the named tasks. Drills, soccer and the flying tasks run side by side, because
+# grading one of the first two keeps a single core busy and grading the last all others.
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
@@ -30,8 +30,8 @@ for bin in "$AGENT_BIN" "$PROBED_BIN" "$VERIFIER_BIN"; do
   fi
 done
 
-V1_TASKS=(aerial-control-gauntlet rule-discovery-lunar-drift rule-discovery-crosswind squad-3v3-coordination)
-V2_TASKS=(sky-courier crossed-wires sky-volley)
+V1_TASKS=(aerial-control-gauntlet rule-discovery-lunar-drift rule-discovery-crosswind)
+V2_TASKS=(squad-3v3-coordination sky-courier crossed-wires sky-volley)
 TASKS=("${V1_TASKS[@]}" "${V2_TASKS[@]}")
 if [ $# -gt 0 ]; then TASKS=("$@"); fi
 WORK="$(mktemp -d)"
@@ -169,9 +169,11 @@ check_task() { # <task>
   ROCKET_BENCH_BIN="$AGENT_BIN" APP_DIR="$state/oracle" SOLUTION_DIR="$task/solution" \
     bash "$task/solution/solve.sh"
   expect_reward 1.0000 "$t" "$state/oracle" "oracle"
+  ORACLE_LOGS="$LAST_LOGS"
   grep -E "EvalSuite|MATCHES" "$LAST_LOGS.log" || true
-  if grep -q '^tier = "v2"' "$task/task.toml"; then
-    n_replays="$(find "$LAST_LOGS/replays" -maxdepth 1 -name '*.rsim.gz' 2>/dev/null | wc -l | tr -d ' ')"
+  # Only suites of flights and rallies save their graded replays; drills and match series do not.
+  if grep -q '"frontier"' "$task/tests/suite.json"; then
+    n_replays="$({ find "$LAST_LOGS/replays" -maxdepth 1 -name '*.rsim.gz' 2>/dev/null || true; } | wc -l | tr -d ' ')"
     record "$([ "$n_replays" -gt 0 ] && echo 1 || echo 0)" "$t: oracle writes $n_replays replay(s)"
   fi
 
@@ -182,7 +184,7 @@ check_task() { # <task>
   expect_reward 0.0000 "$t" "$state/nop" "no-op"
   expect_reward 0.0000 "$t" "$state/broken" "syntax error"
   expect_reward 0.0000 "$t" "$state/noexport" "missing export"
-  expect_reward 0.0000 "$t" "$state/empty" "missing bot.js"
+  expect_reward 0.0000 "$t" "$state/empty" "no controller at all"
 
   if [ "$hidden" -eq 1 ]; then
     section "4. Probe budget: $t"
@@ -237,6 +239,26 @@ PY
   fi
 
   if [ "$t" = squad-3v3-coordination ]; then
+    section "3. One controller per car: $t"
+    local oracle="$state/oracle/bot.js" series
+    series() { python3 -c 'import json, sys; print(json.dumps(json.load(open(sys.argv[1]))["match_series"]))' "$1/diagnostics.json"; }
+    mkdir -p "$state/three" "$state/own" "$state/one-broken" "$state/one-missing"
+    for car in 1 2 3; do cp "$oracle" "$state/three/car$car.js"; done
+    expect_reward 1.0000 "$t" "$state/three" "the oracle as three car files, without bot.js"
+    record "$([ "$(series "$LAST_LOGS")" = "$(series "$ORACLE_LOGS")" ] && echo 1 || echo 0)" "$t: its matches are those of the single file"
+    # A car file goes before bot.js, so this squad has one parked car.
+    cp "$oracle" "$state/own/bot.js"
+    cp "$state/nop/bot.js" "$state/own/car3.js"
+    expect_reward 0.0000 "$t" "$state/own" "no-op as car3.js next to a good bot.js"
+    record "$(grep -q "Car 3 is not participating" "$LAST_LOGS/diagnostics.json" && echo 1 || echo 0)" "$t: it is car 3 that does not take part"
+    cp "$oracle" "$state/one-broken/bot.js"
+    cp "$state/broken/bot.js" "$state/one-broken/car2.js"
+    expect_reward 0.0000 "$t" "$state/one-broken" "syntax error in car2.js next to a good bot.js"
+    cp "$oracle" "$state/one-missing/car1.js"
+    cp "$oracle" "$state/one-missing/car2.js"
+    expect_reward 0.0000 "$t" "$state/one-missing" "no controller for car 3"
+    record "$(grep -q "no controller for car 3" "$LAST_LOGS/diagnostics.json" && echo 1 || echo 0)" "$t: the report names the car"
+
     section "5. Ablation: one attacker + two parked cars"
     mkdir -p "$WORK/parked"
     cat "$SCRIPT_DIR/tasks/$t/solution/oracle_bot.js" "$SCRIPT_DIR/ablations/parked_cars.js" >"$WORK/parked/bot.js"
@@ -260,18 +282,28 @@ lane() {
   for t in "$@"; do check_task "$t"; done
 }
 
-warmup=() frontier=()
+warmup=() frontier=() squad=()
 for t in "${TASKS[@]}"; do
-  if grep -q '^tier = "v2"' "$SCRIPT_DIR/tasks/$t/task.toml"; then frontier+=("$t"); else warmup+=("$t"); fi
+  if [ "$t" = squad-3v3-coordination ]; then
+    squad+=("$t")
+  elif grep -q '"frontier"' "$SCRIPT_DIR/tasks/$t/tests/suite.json"; then
+    frontier+=("$t")
+  else
+    warmup+=("$t")
+  fi
 done
 # In the background, because `set -e` would be off inside `(lane ...) || ...`.
 (lane 1 ${warmup[@]+"${warmup[@]}"}) &
 warmup_pid=$!
 (lane 2 ${frontier[@]+"${frontier[@]}"}) >"$WORK/frontier.log" 2>&1 &
 frontier_pid=$!
-trap 'kill "$warmup_pid" "$frontier_pid" 2>/dev/null; exit 130' INT TERM
-wait "$warmup_pid" || record 0 "the checks of the v1.1 tasks stopped early"
-wait "$frontier_pid" || record 0 "the checks of the v2 tasks stopped early"
+(lane 3 ${squad[@]+"${squad[@]}"}) >"$WORK/squad.log" 2>&1 &
+squad_pid=$!
+trap 'kill "$warmup_pid" "$frontier_pid" "$squad_pid" 2>/dev/null; exit 130' INT TERM
+wait "$warmup_pid" || record 0 "the checks of the drill tasks stopped early"
+wait "$squad_pid" || record 0 "the checks of the soccer task stopped early"
+cat "$WORK/squad.log"
+wait "$frontier_pid" || record 0 "the checks of the flying tasks stopped early"
 cat "$WORK/frontier.log"
 
 section "Summary"

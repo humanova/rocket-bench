@@ -16,11 +16,11 @@ use rocket_bench_protocol::{
     ReplayHeader, ReplaySummary, Team,
 };
 use rocket_bench_probed::{Daemon, World};
-use rocket_bench_runtime::load_bot;
+use rocket_bench_runtime::{NamedBot, load_bot, load_car, load_squad};
 use rocket_bench_sim::probe_wire::{DEFAULT_SOCKET, SOCKET_ENV};
 use rocket_bench_sim::{
     BotSlot, IdleBot, MatchConfig, build_diagnostics, car_order_is_stable,
-    ensure_rocketsim_initialized, generate_arena_mesh, run_match, run_trajectory, scenario_start,
+    ensure_rocketsim_initialized, generate_arena_mesh, run_match, run_trajectory, scenario_start, team_name,
 };
 use rocket_bench_verifier::{
     ScenarioSuiteSpec, SuiteEvalReport, named_profile, resolve_profile,
@@ -54,7 +54,8 @@ struct Cli {
 enum Command {
     /// Run a single fast-forwarded match (default 3v3) and optionally emit JSON diagnostics or a replay
     Match {
-        /// native:<name>, a .js/.wasm file, or a bot's manifest.json (which also names it in the replay)
+        /// native:<name>, a .js/.wasm file, a bot's manifest.json (which also names it in the replay), a folder with
+        /// one controller per car (car1.js, car2.js, ... or bot.js), or one bot per car separated by commas
         #[arg(long, default_value = "native:striker")]
         blue: String,
         #[arg(long, default_value = "native:goalkeeper")]
@@ -123,7 +124,8 @@ enum Command {
         /// Path to ScenarioSuiteSpec JSON file
         #[arg(long)]
         suite: PathBuf,
-        /// Path to submitted bot bundle (e.g. /app/bot.js) or native spec
+        /// Path to submitted bot bundle (e.g. /app/bot.js) or native spec. For a match series also a folder with one
+        /// controller per car
         #[arg(long)]
         bot: String,
         /// Write one replay per graded case into this directory (v2 suites only)
@@ -311,58 +313,30 @@ fn discover_roster(default_csv: &str, bots_dir: &Path) -> Vec<RegisteredBot> {
     out
 }
 
+/// The controller of one car. A manifest names the bot, whatever its file is called.
+fn load_registered_car(
+    reg: &RegisteredBot,
+    car: usize,
+    team_size: usize,
+) -> Result<Box<dyn rocket_bench_protocol::BotController>> {
+    let inner = load_car(&reg.spec, car, team_size)?;
+    Ok(match reg.manifest {
+        Some(_) => Box::new(NamedBot { id: reg.bot_id.clone(), inner }),
+        None => inner,
+    })
+}
+
 fn load_bot_with_id(reg: &RegisteredBot) -> Result<Box<dyn rocket_bench_protocol::BotController>> {
-    let inner = load_bot(&reg.spec)?;
-    if inner.id() == reg.bot_id {
-        Ok(inner)
-    } else {
-        Ok(Box::new(NamedBotWrapper {
-            custom_id: reg.bot_id.clone(),
-            inner,
-        }))
-    }
-}
-
-struct NamedBotWrapper {
-    custom_id: String,
-    inner: Box<dyn rocket_bench_protocol::BotController>,
-}
-
-impl rocket_bench_protocol::BotController for NamedBotWrapper {
-    fn id(&self) -> &str {
-        &self.custom_id
-    }
-    fn runtime_kind(&self) -> &str {
-        self.inner.runtime_kind()
-    }
-    fn reset(
-        &mut self,
-        meta: &rocket_bench_protocol::MatchMeta,
-    ) -> std::result::Result<(), rocket_bench_protocol::BotFault> {
-        self.inner.reset(meta)
-    }
-    fn step(
-        &mut self,
-        obs: &rocket_bench_protocol::BotObservation,
-    ) -> std::result::Result<rocket_bench_protocol::BotStepOutput, rocket_bench_protocol::BotFault> {
-        self.inner.step(obs)
-    }
+    load_registered_car(reg, 0, 1)
 }
 
 fn build_team_slots_reg(blue: &RegisteredBot, orange: &RegisteredBot, team_size: usize) -> Result<Vec<BotSlot>> {
     let n = team_size.clamp(1, 4);
     let mut slots = Vec::with_capacity(n * 2);
-    for _ in 0..n {
-        slots.push(BotSlot {
-            team: Team::Blue,
-            controller: load_bot_with_id(blue)?,
-        });
-    }
-    for _ in 0..n {
-        slots.push(BotSlot {
-            team: Team::Orange,
-            controller: load_bot_with_id(orange)?,
-        });
+    for (team, reg) in [(Team::Blue, blue), (Team::Orange, orange)] {
+        for car in 0..n {
+            slots.push(BotSlot { team, controller: load_registered_car(reg, car, n)? });
+        }
     }
     Ok(slots)
 }
@@ -499,7 +473,7 @@ fn scan_replays(dir: &Path) -> Vec<ReplaySummary> {
     out
 }
 
-fn load_registered_from_arg(arg: &str) -> Result<RegisteredBot> {
+fn load_registered_from_arg(arg: &str, team_size: usize) -> Result<RegisteredBot> {
     let p = Path::new(arg);
     if p.file_name().and_then(|s| s.to_str()) == Some("manifest.json") && p.exists() {
         let dir = p.parent().unwrap_or_else(|| Path::new("."));
@@ -521,11 +495,11 @@ fn load_registered_from_arg(arg: &str) -> Result<RegisteredBot> {
             manifest: Some(manifest),
         });
     }
-    let bot = load_bot(arg)?;
+    let cars = load_squad(arg, team_size)?;
     Ok(RegisteredBot {
         spec: arg.to_string(),
-        bot_id: bot.id().to_string(),
-        runtime: bot.runtime_kind().to_string(),
+        bot_id: team_name(&cars.iter().map(|c| c.id()).collect::<Vec<_>>()),
+        runtime: cars[0].runtime_kind().to_string(),
         source_path: infer_builtin_source(arg),
         manifest: None,
     })
@@ -766,7 +740,7 @@ async fn main() -> Result<()> {
             profile,
         } => {
             let n = team_size.clamp(1, 4);
-            let (blue, orange) = (load_registered_from_arg(&blue)?, load_registered_from_arg(&orange)?);
+            let (blue, orange) = (load_registered_from_arg(&blue, n)?, load_registered_from_arg(&orange, n)?);
             let slots = build_team_slots_reg(&blue, &orange, n)?;
             let (profile, mutators) = named_profile(&profile)?;
             let cfg = MatchConfig {
@@ -829,7 +803,7 @@ async fn main() -> Result<()> {
             }
         }
         Command::Gauntlet { bot, json, profile } => {
-            let reg = load_registered_from_arg(&bot)?;
+            let reg = load_registered_from_arg(&bot, 1)?;
             let mut ctrl = load_bot_with_id(&reg)?;
             let mutators = resolve_profile(&profile)?;
             let report = run_gauntlet_with_mutators(ctrl.as_mut(), &mutators)?;
@@ -881,7 +855,7 @@ async fn main() -> Result<()> {
             json,
         } => {
             let mut ctrl: Box<dyn rocket_bench_protocol::BotController> = match bot {
-                Some(spec) => load_bot_with_id(&load_registered_from_arg(&spec)?)?,
+                Some(spec) => load_bot_with_id(&load_registered_from_arg(&spec, 1)?)?,
                 None => Box::new(IdleBot),
             };
             let world = resolve_profile(&profile)?;
@@ -965,14 +939,15 @@ async fn main() -> Result<()> {
             });
 
             // A bad submission is a graded zero; only suite or engine problems are errors.
-            let reg = load_registered_from_arg(&bot);
-            let make_bot = || match &reg {
-                Ok(reg) => load_bot_with_id(reg),
+            let team_size = suite_spec.match_series.as_ref().map_or(1, |ms| ms.team_size);
+            let reg = load_registered_from_arg(&bot, team_size);
+            let make_bot = |car| match &reg {
+                Ok(reg) => load_registered_car(reg, car, team_size),
                 Err(e) => anyhow::bail!("{e:#}"),
             };
             let eval_report = if suite_spec.frontier.is_some() {
                 let dir = suite.parent().unwrap_or(Path::new("."));
-                run_frontier_suite(&suite_spec, dir, &make_bot, |name, replay| match &replays {
+                run_frontier_suite(&suite_spec, dir, &|| make_bot(0), |name, replay| match &replays {
                     Some(out) => {
                         std::fs::create_dir_all(out)?;
                         Ok(std::fs::write(out.join(format!("{name}.rsim.gz")), replay.to_gzip_bytes()?)?)
@@ -1127,7 +1102,7 @@ async fn main() -> Result<()> {
             duration,
         } => {
             let n = team_size.clamp(1, 4);
-            let candidate = load_registered_from_arg(&bot)?;
+            let candidate = load_registered_from_arg(&bot, 1)?;
             let mut roster = discover_roster(DEFAULT_BOTS, &bots_dir);
             if !roster.iter().any(|r| r.bot_id == candidate.bot_id) {
                 roster.push(candidate.clone());

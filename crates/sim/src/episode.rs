@@ -228,6 +228,7 @@ impl EpisodeTrace {
                 seed,
                 blue_bot: name.to_string(),
                 orange_bot: if self.errors.len() > 1 { "rival" } else { "-" }.into(),
+                controllers: Vec::new(),
                 final_score_blue: frames.last().map_or(0, |f| f.score_blue),
                 final_score_orange: frames.last().map_or(0, |f| f.score_orange),
                 winner: None,

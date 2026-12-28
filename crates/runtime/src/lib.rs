@@ -2,12 +2,15 @@ pub mod js_bot;
 pub mod native_bots;
 pub mod wasm_bot;
 
+mod squad;
+
 use anyhow::Result;
 use rocket_bench_protocol::BotController;
 use std::path::Path;
 
 pub use js_bot::JsBot;
 pub use native_bots::{NativeBot, NativeBotKind};
+pub use squad::{NamedBot, load_car, load_squad};
 pub use wasm_bot::WasmBot;
 
 /// Load a bot from a spec string:

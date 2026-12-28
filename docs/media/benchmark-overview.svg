@@ -55,7 +55,7 @@
   <circle cx="475.1" cy="152" r="4.5" fill="#0066ff" stroke="#ffffff" stroke-width="1.4" />
   <text x="484.1" y="156" class="val-bold">1728</text>
   <text x="142" y="227" text-anchor="end" class="row-label">gemini-4-neon*</text>
-  <text x="142" y="242" text-anchor="end" class="row-sub">XHIGH · ~$14.24 est.</text>
+  <text x="142" y="242" text-anchor="end" class="row-sub">XHIGH · ~$14.44 est.</text>
   <rect x="152" y="216.0" width="132.0" height="28" rx="5" fill="#ffedd5" stroke="#ff5a00" stroke-width="1.5" />
   <line x1="252.1" y1="230" x2="323.1" y2="230" stroke="#ff5a00" stroke-width="2.2" />
   <circle cx="252.1" cy="230" r="4.5" fill="#ff5a00" stroke="#ffffff" stroke-width="1.4" />

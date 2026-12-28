@@ -376,6 +376,14 @@ pub struct MatchStats {
     pub car_activity: Vec<CarActivity>,
 }
 
+/// The controller that drives one car of a match.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CarController {
+    pub car_id: u32,
+    pub team: Team,
+    pub bot: String,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ReplayHeader {
     pub version: u32,
@@ -387,6 +395,9 @@ pub struct ReplayHeader {
     pub seed: u64,
     pub blue_bot: String,
     pub orange_bot: String,
+    /// Who drove which car. Empty in replays recorded before this field existed, and in solo runs.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub controllers: Vec<CarController>,
     pub final_score_blue: u16,
     pub final_score_orange: u16,
     pub winner: Option<Team>,
@@ -554,6 +565,7 @@ pub struct MatchDiagnostics {
     pub duration_secs: f32,
     pub blue_bot: String,
     pub orange_bot: String,
+    pub controllers: Vec<CarController>,
     pub score_blue: u16,
     pub score_orange: u16,
     pub winner: Option<Team>,
@@ -723,7 +735,7 @@ mod tests {
     }
 
     #[test]
-    fn replays_without_a_physics_profile_are_standard() {
+    fn headers_of_older_replays_still_load() {
         let mut old = serde_json::json!({
             "version": 1, "match_id": "m", "created_at": "", "mode": "3v3", "tick_rate_hz": 30,
             "duration_secs": 90.0, "seed": 7, "blue_bot": "a", "orange_bot": "b",
@@ -731,6 +743,7 @@ mod tests {
         });
         let header: ReplayHeader = serde_json::from_value(old.clone()).unwrap();
         assert_eq!(header.physics_profile, STANDARD_PROFILE);
+        assert!(header.controllers.is_empty());
 
         old["physics_profile"] = "some_world".into();
         let header: ReplayHeader = serde_json::from_value(old).unwrap();

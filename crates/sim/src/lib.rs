@@ -23,7 +23,7 @@ pub use arena_mesh::{
 pub use episode::{
     BallStart, CarStart, EpisodeFrame, EpisodeStart, EpisodeTrace, GameView, Referee, run_episode,
 };
-pub use match_runner::{BotSlot, MatchConfig, build_diagnostics, run_match};
+pub use match_runner::{BotSlot, MatchConfig, build_diagnostics, run_match, team_name};
 pub use mutators::{MutatorSpec, PhysicsConstants, apply_mutators};
 pub use rollout::{DrillGoal, DrillSpec, IdleBot, Rollout, StartState, run_drill, run_rollout};
 pub use stepper::car_order_is_stable;

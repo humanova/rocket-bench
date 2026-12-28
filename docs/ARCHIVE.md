@@ -15,7 +15,7 @@ Do not quote numbers from this page as current scores: the specs behind them had
 | `v2.2.0` hinted | Same 3 tasks, no compiler, `NW=2` Node workers (`claude-opus-5-6`) | **3/3** (`20/20`, `20/20`, `50/60`, $15.94) | Current. All 3 solvable in under an hour without `g++` |
 | `v2.1` | Same 3 tasks, 1 attempt each (`claude-opus-5-6`) | **0/3** ($21.05) | Confounded by spec bugs fixed in `v2.2.0` |
 | `v2.0` | `missing-law`, `waggle-dance`, `sky-courier` (`claude-opus-5-6`) | **2/3** ($12.29) | `missing-law` and `waggle-dance` retired |
-| `v1.1` | 4 warm-up tasks, 900 s (`claude-opus-5-6`) | **4/4** ($5.50) | Now the Calibration track. These four runs are still its current results |
+| `v1.1` | 4 warm-up tasks, 900 s (`claude-opus-5-6`) | **4/4** ($5.50) | Three of them are now the Calibration track, the fourth became the [3v3 soccer league](../harbor/tasks/squad-3v3-coordination/README.md). The report still uses these four runs, and [Season 1](PILOT_RESULTS.md#3v3-soccer-season-1) covers the new league |
 | `v1` | First warm-up draft (older models) | 0–2 of 4 | Replaced because of spec and determinism defects |
 
 ---
@@ -90,7 +90,7 @@ Both `missing-law` (static inverse-problem system ID) and `waggle-dance` (finite
 
 ## `v1.1` (previous spec): `claude-opus-5-6`, 4/4
 
-One blind attempt per task on 2026-12-22, 900 s limit. These four tasks are today's Calibration track, and these runs are still its reported results. Since then the instructions have gained the container limits, the 0.1 s minimum boost burn and exact operation costs, while the graded suites and pass bars have not changed. Host compilers were not blocked yet; the transcripts contain no compiler command.
+One blind attempt per task on 2026-12-22, 900 s limit. Three of these tasks are today's Calibration track, and these runs are still its reported results. The fourth, `squad-3v3-coordination`, has since become a 60-minute league task. Since then the instructions have gained the container limits, the 0.1 s minimum boost burn and exact operation costs, while the graded suites and pass bars have not changed. Host compilers were not blocked yet; the transcripts contain no compiler command.
 
 | Task | Result | Details | Probes | Time | Cost |
 | :--- | :---: | :--- | ---: | ---: | ---: |
@@ -132,6 +132,13 @@ None of these produced a graded submission that counts as a result.
 ---
 
 ## Spec changelog
+
+### What changed in `v2.4.0`
+
+- **3v3 soccer became a league** with 60 minutes instead of 15. Its old test is now only a qualifier. Season 1 was played under these instructions, with one controller per squad.
+- **A squad can have one controller per car.** The runtime image, soccer task and replays support it. The other six tasks are unchanged, apart from the image they copy from.
+- **One release number** for the release, the dataset and the runtime image. The image was `2.0.0` before.
+- **Viewer:** league tables and recorded league matches replace the old leaderboard.
 
 ### What changed in `v2.2.0`
 

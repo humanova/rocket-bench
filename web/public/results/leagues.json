@@ -1,0 +1,507 @@
+[
+ {
+  "id": "soccer",
+  "name": "3v3 soccer",
+  "about": "One program drives three cars that cannot talk to each other.",
+  "note": "Season 1. Three squads per model, each written from scratch in an hour. claude-opus-5-6 also helped design the benchmark, and gemini-4-neon ran in a different setup.",
+  "games": 2200,
+  "entrants": [
+   {
+    "id": "claude-opus-5-6",
+    "name": "claude-opus-5-6",
+    "anchor": false,
+    "bots": [
+     {
+      "id": "opus56-t1",
+      "elo": 2368,
+      "source": "/bots/league/soccer-opus56-t1.txt"
+     },
+     {
+      "id": "opus56-t2",
+      "elo": 2242,
+      "source": "/bots/league/soccer-opus56-t2.txt"
+     },
+     {
+      "id": "opus56-t3",
+      "elo": 2085,
+      "source": "/bots/league/soccer-opus56-t3.txt"
+     }
+    ],
+    "elo": 2232
+   },
+   {
+    "id": "claude-opus-5-5",
+    "name": "claude-opus-5-5",
+    "anchor": false,
+    "bots": [
+     {
+      "id": "opus55-t1",
+      "elo": 1358,
+      "source": "/bots/league/soccer-opus55-t1.txt"
+     },
+     {
+      "id": "opus55-t2",
+      "elo": 1303,
+      "source": "/bots/league/soccer-opus55-t2.txt"
+     },
+     {
+      "id": "opus55-t3",
+      "elo": 1230,
+      "source": "/bots/league/soccer-opus55-t3.txt"
+     }
+    ],
+    "elo": 1297
+   },
+   {
+    "id": "gemini-4-neon",
+    "name": "gemini-4-neon",
+    "anchor": false,
+    "bots": [
+     {
+      "id": "neon-t1",
+      "elo": 1273,
+      "source": "/bots/league/soccer-neon-t1.txt"
+     },
+     {
+      "id": "neon-t2",
+      "elo": 1294,
+      "source": "/bots/league/soccer-neon-t2.txt"
+     },
+     {
+      "id": "neon-t3",
+      "elo": 1204,
+      "source": "/bots/league/soccer-neon-t3.txt"
+     }
+    ],
+    "elo": 1257
+   },
+   {
+    "id": "native:aerial",
+    "name": "Aerial script",
+    "anchor": true,
+    "bots": [
+     {
+      "id": "native:aerial",
+      "elo": 1100,
+      "source": "/bots/src/native_bots.txt"
+     }
+    ],
+    "elo": 1100,
+    "interval": [
+     1036,
+     1142
+    ]
+   },
+   {
+    "id": "native:striker",
+    "name": "Striker script",
+    "anchor": true,
+    "bots": [
+     {
+      "id": "native:striker",
+      "elo": 1043,
+      "source": "/bots/src/native_bots.txt"
+     }
+    ],
+    "elo": 1043,
+    "interval": [
+     987,
+     1079
+    ]
+   }
+  ],
+  "pairs": [
+   {
+    "a": "claude-opus-5-6",
+    "b": "claude-opus-5-5",
+    "won": 359.0,
+    "games": 360,
+    "replay": "soccer_claude-opus-5-6_vs_claude-opus-5-5.rsim.gz",
+    "score": [
+     6,
+     0
+    ]
+   },
+   {
+    "a": "claude-opus-5-6",
+    "b": "gemini-4-neon",
+    "won": 358.0,
+    "games": 360,
+    "replay": "soccer_claude-opus-5-6_vs_gemini-4-neon.rsim.gz",
+    "score": [
+     6,
+     0
+    ]
+   },
+   {
+    "a": "claude-opus-5-6",
+    "b": "native:aerial",
+    "won": 119.0,
+    "games": 120,
+    "replay": "soccer_claude-opus-5-6_vs_native-aerial.rsim.gz",
+    "score": [
+     5,
+     0
+    ]
+   },
+   {
+    "a": "claude-opus-5-6",
+    "b": "native:striker",
+    "won": 120.0,
+    "games": 120,
+    "replay": "soccer_claude-opus-5-6_vs_native-striker.rsim.gz",
+    "score": [
+     4,
+     0
+    ]
+   },
+   {
+    "a": "claude-opus-5-5",
+    "b": "gemini-4-neon",
+    "won": 177.0,
+    "games": 360,
+    "replay": "soccer_claude-opus-5-5_vs_gemini-4-neon.rsim.gz",
+    "score": [
+     0,
+     1
+    ]
+   },
+   {
+    "a": "claude-opus-5-5",
+    "b": "native:aerial",
+    "won": 99.0,
+    "games": 120,
+    "replay": "soccer_claude-opus-5-5_vs_native-aerial.rsim.gz",
+    "score": [
+     10,
+     1
+    ]
+   },
+   {
+    "a": "claude-opus-5-5",
+    "b": "native:striker",
+    "won": 112.0,
+    "games": 120,
+    "replay": "soccer_claude-opus-5-5_vs_native-striker.rsim.gz",
+    "score": [
+     13,
+     1
+    ]
+   },
+   {
+    "a": "gemini-4-neon",
+    "b": "native:aerial",
+    "won": 80.0,
+    "games": 120,
+    "replay": "soccer_gemini-4-neon_vs_native-aerial.rsim.gz",
+    "score": [
+     2,
+     0
+    ]
+   },
+   {
+    "a": "gemini-4-neon",
+    "b": "native:striker",
+    "won": 74.5,
+    "games": 120,
+    "replay": "soccer_gemini-4-neon_vs_native-striker.rsim.gz",
+    "score": [
+     2,
+     1
+    ]
+   },
+   {
+    "a": "native:aerial",
+    "b": "native:striker",
+    "won": 26.0,
+    "games": 40,
+    "replay": "soccer_native-aerial_vs_native-striker.rsim.gz",
+    "score": [
+     4,
+     0
+    ]
+   }
+  ]
+ },
+ {
+  "id": "volley",
+  "name": "Sky volleyball",
+  "about": "One on one in mid-air. Whoever lets the ball come down loses the rally.",
+  "note": "Three bots per model, each written from scratch. claude-opus-5-6 also helped design the benchmark, and gemini-4-neon ran in a different setup.",
+  "games": 2640,
+  "entrants": [
+   {
+    "id": "claude-opus-5-6",
+    "name": "claude-opus-5-6",
+    "anchor": false,
+    "bots": [
+     {
+      "id": "opus56-t1",
+      "elo": 1737,
+      "source": "/bots/league/volley-opus56-t1.txt"
+     },
+     {
+      "id": "opus56-t2",
+      "elo": 1778,
+      "source": "/bots/league/volley-opus56-t2.txt"
+     },
+     {
+      "id": "opus56-t3",
+      "elo": 1669,
+      "source": "/bots/league/volley-opus56-t3.txt"
+     }
+    ],
+    "elo": 1728
+   },
+   {
+    "id": "rival_2",
+    "name": "RL bot, 500M steps",
+    "anchor": true,
+    "bots": [
+     {
+      "id": "rival_2",
+      "elo": 1718
+     }
+    ],
+    "elo": 1718
+   },
+   {
+    "id": "rival_1",
+    "name": "RL bot, 100M steps",
+    "anchor": true,
+    "bots": [
+     {
+      "id": "rival_1",
+      "elo": 1550
+     }
+    ],
+    "elo": 1550
+   },
+   {
+    "id": "rival_0",
+    "name": "RL bot, 20M steps",
+    "anchor": true,
+    "bots": [
+     {
+      "id": "rival_0",
+      "elo": 1417
+     }
+    ],
+    "elo": 1417
+   },
+   {
+    "id": "gemini-4-neon",
+    "name": "gemini-4-neon",
+    "anchor": false,
+    "bots": [
+     {
+      "id": "neon-t1",
+      "elo": 1483,
+      "source": "/bots/league/volley-neon-t1.txt"
+     },
+     {
+      "id": "neon-t2",
+      "elo": 1393,
+      "source": "/bots/league/volley-neon-t2.txt"
+     },
+     {
+      "id": "neon-t3",
+      "elo": 1345,
+      "source": "/bots/league/volley-neon-t3.txt"
+     }
+    ],
+    "elo": 1407
+   },
+   {
+    "id": "claude-opus-5-5",
+    "name": "claude-opus-5-5",
+    "anchor": false,
+    "bots": [
+     {
+      "id": "opus55-t1",
+      "elo": 1345,
+      "source": "/bots/league/volley-opus55-t1.txt"
+     },
+     {
+      "id": "opus55-t2",
+      "elo": 1366,
+      "source": "/bots/league/volley-opus55-t2.txt"
+     },
+     {
+      "id": "opus55-t3",
+      "elo": 1200,
+      "source": "/bots/league/volley-opus55-t3.txt"
+     }
+    ],
+    "elo": 1304
+   }
+  ],
+  "pairs": [
+   {
+    "a": "claude-opus-5-6",
+    "b": "gemini-4-neon",
+    "won": 299.0,
+    "games": 360,
+    "replay": "volley_claude-opus-5-6_vs_gemini-4-neon.rsim.gz",
+    "score": [
+     5,
+     1
+    ]
+   },
+   {
+    "a": "claude-opus-5-6",
+    "b": "claude-opus-5-5",
+    "won": 324.0,
+    "games": 360,
+    "replay": "volley_claude-opus-5-6_vs_claude-opus-5-5.rsim.gz",
+    "score": [
+     6,
+     0
+    ]
+   },
+   {
+    "a": "claude-opus-5-6",
+    "b": "rival_2",
+    "won": 75.0,
+    "games": 120,
+    "replay": "volley_claude-opus-5-6_vs_rival_2.rsim.gz",
+    "score": [
+     5,
+     1
+    ]
+   },
+   {
+    "a": "claude-opus-5-6",
+    "b": "rival_1",
+    "won": 90.0,
+    "games": 120,
+    "replay": "volley_claude-opus-5-6_vs_rival_1.rsim.gz",
+    "score": [
+     6,
+     0
+    ]
+   },
+   {
+    "a": "claude-opus-5-6",
+    "b": "rival_0",
+    "won": 101.0,
+    "games": 120,
+    "replay": "volley_claude-opus-5-6_vs_rival_0.rsim.gz",
+    "score": [
+     6,
+     0
+    ]
+   },
+   {
+    "a": "gemini-4-neon",
+    "b": "claude-opus-5-5",
+    "won": 224.0,
+    "games": 360,
+    "replay": "volley_gemini-4-neon_vs_claude-opus-5-5.rsim.gz",
+    "score": [
+     4,
+     2
+    ]
+   },
+   {
+    "a": "gemini-4-neon",
+    "b": "rival_2",
+    "won": 18.0,
+    "games": 120,
+    "replay": "volley_gemini-4-neon_vs_rival_2.rsim.gz",
+    "score": [
+     1,
+     5
+    ]
+   },
+   {
+    "a": "gemini-4-neon",
+    "b": "rival_1",
+    "won": 37.0,
+    "games": 120,
+    "replay": "volley_gemini-4-neon_vs_rival_1.rsim.gz",
+    "score": [
+     2,
+     4
+    ]
+   },
+   {
+    "a": "gemini-4-neon",
+    "b": "rival_0",
+    "won": 53.0,
+    "games": 120,
+    "replay": "volley_gemini-4-neon_vs_rival_0.rsim.gz",
+    "score": [
+     2,
+     4
+    ]
+   },
+   {
+    "a": "claude-opus-5-5",
+    "b": "rival_2",
+    "won": 8.0,
+    "games": 120,
+    "replay": "volley_claude-opus-5-5_vs_rival_2.rsim.gz",
+    "score": [
+     0,
+     6
+    ]
+   },
+   {
+    "a": "claude-opus-5-5",
+    "b": "rival_1",
+    "won": 23.0,
+    "games": 120,
+    "replay": "volley_claude-opus-5-5_vs_rival_1.rsim.gz",
+    "score": [
+     0,
+     6
+    ]
+   },
+   {
+    "a": "claude-opus-5-5",
+    "b": "rival_0",
+    "won": 37.0,
+    "games": 120,
+    "replay": "volley_claude-opus-5-5_vs_rival_0.rsim.gz",
+    "score": [
+     3,
+     3
+    ]
+   },
+   {
+    "a": "rival_2",
+    "b": "rival_1",
+    "won": 37.0,
+    "games": 40,
+    "replay": "volley_rival_2_vs_rival_1.rsim.gz",
+    "score": [
+     6,
+     0
+    ]
+   },
+   {
+    "a": "rival_2",
+    "b": "rival_0",
+    "won": 37.0,
+    "games": 40,
+    "replay": "volley_rival_2_vs_rival_0.rsim.gz",
+    "score": [
+     6,
+     0
+    ]
+   },
+   {
+    "a": "rival_1",
+    "b": "rival_0",
+    "won": 36.0,
+    "games": 40,
+    "replay": "volley_rival_1_vs_rival_0.rsim.gz",
+    "score": [
+     5,
+     1
+    ]
+   }
+  ]
+ }
+]

@@ -5,15 +5,22 @@ import {
   Cpu,
   Film,
   Play,
+  Radio,
   Swords,
   Target,
-  Trophy,
 } from "lucide-react";
-import { BotCatalogItem, PhysicsProfile } from "../types";
+import { BotCatalogItem, League, LeaguePair, PhysicsProfile } from "../types";
+import { LeagueBoard } from "./LeagueBoard";
 
 interface MainMenuProps {
   catalog: BotCatalogItem[];
   wasmReady: boolean;
+  leagues: League[];
+  leagueId: string;
+  entrantId: string | null;
+  onOpenLeague: (leagueId: string, entrantId: string | null) => void;
+  onWatchPair: (pair: LeaguePair) => void;
+  assetUrl: (p: string) => string;
   liveBlue: string;
   liveOrange: string;
   onWatchShowcase: () => void;
@@ -25,7 +32,6 @@ interface MainMenuProps {
     physicsProfile: PhysicsProfile
   ) => void;
   onStartGauntlet: (botId: string, startIndex: number) => void;
-  onOpenLeaderboard: () => void;
   onOpenReplays: () => void;
 }
 
@@ -41,12 +47,17 @@ function tierTag(b: BotCatalogItem): string {
 export const MainMenu: React.FC<MainMenuProps> = React.memo(({
   catalog,
   wasmReady,
+  leagues,
+  leagueId,
+  entrantId,
+  onOpenLeague,
+  onWatchPair,
+  assetUrl,
   liveBlue,
   liveOrange,
   onWatchShowcase,
   onStartCustomMatch,
   onStartGauntlet,
-  onOpenLeaderboard,
   onOpenReplays,
 }) => {
   const runnable = catalog.filter((b) => b.runnable_in_browser);
@@ -68,68 +79,76 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
   const effectiveOrange = runnable.some((b) => b.bot_id === orangeBot) ? orangeBot : defaultOrange;
   const effectiveGauntlet = runnable.some((b) => b.bot_id === gauntletBot) ? gauntletBot : defaultBlue;
 
+  const league = leagues.find((l) => l.id === leagueId) ?? leagues[0];
+  const [first, second] = league?.entrants.filter((e) => !e.anchor) ?? [];
+  const top = league?.pairs.find((p) => p.a === first?.id && p.b === second?.id);
+
   return (
     <div className="menu-overlay">
-      <div className="surface menu-card">
+      <div className={`surface menu-card ${view === "home" ? "menu-home" : ""}`}>
         {view === "home" && (
           <>
             <div className="menu-brand">
-              <div className="menu-brand-row">
-                <h1 className="menu-logo">rocket-bench</h1>
-                <span className="menu-badge">3V3 · WASM</span>
-              </div>
-              <p className="menu-tagline">
-                Open-source 3D vehicular soccer AI benchmark running live 120 Hz RocketSim physics
-                directly in your browser.
-              </p>
+              <h1 className="menu-logo">rocket-bench</h1>
+              <p className="menu-tagline">AI agents write bots that compete in rocket soccer and volleyball.</p>
             </div>
 
-            <div className="menu-actions">
-              <button className="menu-btn primary" onClick={onWatchShowcase}>
-                <span className="menu-btn-icon">
-                  <Play size={16} />
-                </span>
-                <span className="menu-btn-copy">
-                  <span className="menu-btn-title">Watch Live Arena</span>
-                  <span className="menu-btn-sub">
-                    {liveBlue} vs {liveOrange}
-                  </span>
-                </span>
-              </button>
-
-              <button
-                className="menu-btn"
-                onClick={() => setView("matchup")}
-                disabled={runnable.length === 0}
-              >
-                <span className="menu-btn-icon">
-                  <Swords size={16} />
-                </span>
-                <span className="menu-btn-copy">
-                  <span className="menu-btn-title">Custom Matchup</span>
-                  <span className="menu-btn-sub">1v1–3v3 · Standard, Lunar or Crosswind</span>
-                </span>
-              </button>
-
-              <button
-                className="menu-btn"
-                onClick={() => setView("gauntlet")}
-                disabled={runnable.length === 0}
-              >
-                <span className="menu-btn-icon">
-                  <Target size={16} />
-                </span>
-                <span className="menu-btn-copy">
-                  <span className="menu-btn-title">Live Solo Gauntlet</span>
-                  <span className="menu-btn-sub">Watch all 20 shooting, save & aerial drills in 3D</span>
-                </span>
-              </button>
-
-              <div className="menu-secondary-row">
-                <button className="btn pill-outline menu-half-btn" onClick={onOpenLeaderboard}>
-                  <Trophy size={13} /> Leaderboard
+            <div className="league-switch seg-group">
+              {leagues.map((l) => (
+                <button
+                  key={l.id}
+                  className={`btn ${l === league ? "active" : ""}`}
+                  aria-pressed={l === league}
+                  onClick={() => onOpenLeague(l.id, null)}
+                >
+                  {l.name}
                 </button>
-                <button className="btn pill-outline menu-half-btn" onClick={onOpenReplays}>
+              ))}
+            </div>
+
+            {league && (
+              <div className="league-body">
+                {!entrantId && (
+                  <p className="league-about">
+                    {league.about} {league.games.toLocaleString("en-US")} {league.id === "volley" ? "rallies" : "matches"},
+                    everyone against everyone.
+                  </p>
+                )}
+                <LeagueBoard
+                  league={league}
+                  selectedId={entrantId}
+                  onSelect={(id) => onOpenLeague(league.id, id)}
+                  onWatch={onWatchPair}
+                  assetUrl={assetUrl}
+                />
+              </div>
+            )}
+
+            <div className="menu-actions">
+              {top && !entrantId && (
+                <button className="menu-btn primary" onClick={() => onWatchPair(top)}>
+                  <span className="menu-btn-icon">
+                    <Play size={16} />
+                  </span>
+                  <span className="menu-btn-copy">
+                    <span className="menu-btn-title">Watch first against second</span>
+                    <span className="menu-btn-sub">
+                      {first.name} vs {second.name}
+                    </span>
+                  </span>
+                </button>
+              )}
+              <div className="menu-more">
+                <button className="btn pill-outline" onClick={onWatchShowcase} title={`${liveBlue} vs ${liveOrange}, simulated in this browser`}>
+                  <Radio size={13} /> Live match
+                </button>
+                <button className="btn pill-outline" onClick={() => setView("matchup")} disabled={runnable.length === 0}>
+                  <Swords size={13} /> Your matchup
+                </button>
+                <button className="btn pill-outline" onClick={() => setView("gauntlet")} disabled={runnable.length === 0}>
+                  <Target size={13} /> Drills
+                </button>
+                <button className="btn pill-outline" onClick={onOpenReplays}>
                   <Film size={13} /> Replays
                 </button>
               </div>

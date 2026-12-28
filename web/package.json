@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "export:assets": "node ../scripts/export-web-assets.mjs",
+    "export:leagues": "python3 ../scripts/export-leagues.py",
     "build:wasm": "../wasm/rocketsim/build.sh",
     "build": "tsc -b && vite build",
     "preview": "vite preview"

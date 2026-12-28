@@ -9,7 +9,7 @@ use anyhow::{Context as _, Result, bail, ensure};
 use clap::{Args, Parser, Subcommand};
 use physics::PhysicsArgs;
 use rocket_bench_protocol::{BotController, BotErrorLog, GauntletCaseResult, Team};
-use rocket_bench_runtime::load_bot;
+use rocket_bench_runtime::{load_bot, load_squad};
 use rocket_bench_sim::courier::{courier_samples, run_courier};
 use rocket_bench_sim::probe_wire::{
     BotPayload, DEFAULT_SOCKET, ProbeErrorCode, ProbeRequest, SOCKET_ENV, request,
@@ -100,10 +100,14 @@ struct SimulateArgs {
 
 #[derive(Args)]
 struct MatchArgs {
-    #[arg(long, default_value = "native:striker")]
+    /// One bot for every car (a .js/.wasm file or native:<name>), a folder with car1.js, car2.js, car3.js or a bot.js
+    /// for the cars that have no file of their own, or one bot per car separated by commas
+    #[arg(long, default_value = "native:striker", value_name = "SQUAD")]
     blue: String,
-    #[arg(long, default_value = "native:goalkeeper")]
+    /// The same for the other team
+    #[arg(long, default_value = "native:goalkeeper", value_name = "SQUAD")]
     orange: String,
+    /// Cars per team
     #[arg(long, default_value_t = 3)]
     team_size: usize,
     #[arg(long, default_value_t = 90.0)]
@@ -351,9 +355,7 @@ fn play_match(args: MatchArgs) -> Result<()> {
     );
     let mut slots = Vec::with_capacity(n * 2);
     for (team, spec) in [(Team::Blue, &args.blue), (Team::Orange, &args.orange)] {
-        for _ in 0..n {
-            slots.push(BotSlot { team, controller: load_bot(spec)? });
-        }
+        slots.extend(load_squad(spec, n)?.into_iter().map(|controller| BotSlot { team, controller }));
     }
     let cfg = MatchConfig {
         duration_secs: args.duration,
@@ -388,10 +390,10 @@ fn play_match(args: MatchArgs) -> Result<()> {
             s.shots, s.saves, s.aerial_touches, s.double_commit_pct, s.avg_boost, s.bot_faults
         );
     }
-    for c in &diag.stats.car_activity {
+    for (c, who) in diag.stats.car_activity.iter().zip(&diag.controllers) {
         println!(
-            "  car {} ({:?}): {} touches, {:.0} uu/s average, {} cells visited",
-            c.car_id, c.team, c.touches, c.avg_speed, c.cells_visited
+            "  car {} ({:?}, {}): {} touches, {:.0} uu/s average, {} cells visited",
+            c.car_id, c.team, who.bot, c.touches, c.avg_speed, c.cells_visited
         );
     }
     diag.faults.iter().for_each(|f| println!("  {f}"));

@@ -6,13 +6,14 @@ what, and how the tasks were calibrated. For what models have scored, see the [e
 Each task also has a page of its own with a clip, the pass mark, pilot results and commands to try it.
 
 [Home](../README.md) · [Run with Harbor](#run-with-harbor) · [Who can see what](#who-can-see-what) ·
-[Practice commands](#practice-and-calibration-commands) · [Verify](#verify) · [Run a pilot](#run-a-pilot) ·
+[Practice commands](#practice-and-calibration-commands) · [Verify](#verify) · [Run a pilot](#run-a-pilot) · [Run a league](#run-a-league) ·
 [Repository layout](#repository-layout) · [Calibration (spoilers)](#how-the-60-minute-tasks-were-calibrated)
 
 **League**: bots play each other, 60 minutes
 
 | Task | Submission | What counts | Reference solution |
 | :--- | :--- | :--- | :--- |
+| [`squad-3v3-coordination`](tasks/squad-3v3-coordination/README.md) | `bot.js` for all cars, or `car1.js` to `car3.js` | **League Elo** in 3v3 soccer against other squads and two scripted ones. Pass mark (qualifier): 5/7 wins, goal difference +5, coordination and per-car participation gates | 7-0-0, +12 in the qualifier |
 | [`sky-volley`](tasks/sky-volley/README.md) | `bot.js` | **League Elo** from head-to-head play against other bots and RL anchors. Pass mark: 12/20 rallies against each of 3 hidden rivals | 19, 18 and 18 of 20 with 3 of 12 visits, but it overfits the fixed rivals and loses to unfamiliar bots |
 
 **Adaptive Control**: keep a ball in the air while flying, 60 minutes
@@ -29,20 +30,19 @@ Each task also has a page of its own with a clip, the pass mark, pilot results a
 | [`aerial-control-gauntlet`](tasks/aerial-control-gauntlet/README.md) | `bot.js` | 17/20 drills, 4/5 in open net, saves and aerials | 19/20 |
 | [`rule-discovery-lunar-drift`](tasks/rule-discovery-lunar-drift/README.md) | `bot.js`, `physics_report.json` | 3 constants, 12/16 unseen drills, half of every category | 16/16, 5 of 12 probes |
 | [`rule-discovery-crosswind`](tasks/rule-discovery-crosswind/README.md) | `bot.js`, `physics_report.json` | same | 16/16, 5 of 12 probes |
-| [`squad-3v3-coordination`](tasks/squad-3v3-coordination/README.md) | `bot.js` | 5/7 wins, goal difference +5, coordination and per-car participation gates | 7-0-0, +12 |
 
-Harbor's reward is pass or fail against the pass mark. League Elo is computed [separately](#run-a-pilot) from the finished bots.
+Harbor's reward is pass or fail against the pass mark. League Elo is computed [separately](#run-a-league) from the finished bots.
 Every gate, tolerance, container limit, and per-step operation-counting rule is stated in the task's `instruction.md`;
 `harbor_tasks.rs` fails if the text disagrees with `suite.json`, `task.toml`, `tests/test.sh`, or QuickJS's measured
 operation costs.
 
 ## Run with Harbor
 
-You need Docker and Harbor 0.30. All task images copy their binaries from one base image, so build that first (`2.0.0` is the version
-of this runtime image):
+You need Docker and Harbor 0.30. All task images copy their binaries from one base image, so build that first. The release, the dataset and
+this image share one version. A task keeps its own version until it changes, so most tasks are still at 2.2.0:
 
 ```bash
-docker build -f harbor/docker/Dockerfile.base -t rocket-bench/runtime:2.0.0 .
+docker build -f harbor/docker/Dockerfile.base -t rocket-bench/runtime:2.4.0 .
 
 # One task
 harbor run --path harbor/tasks/sky-volley --agent oracle
@@ -77,8 +77,8 @@ reproducibility settings. [`.github/workflows/publish-runtime.yml`](../.github/w
   Agent commands run as the unprivileged user `agent`.
 - `tests/test.sh` records a zero before it starts. Syntax errors, missing exports, crashes and slow bots are graded 0 with an
   explanation in `diagnostics.json`; a non-zero exit means the verifier itself is broken.
-- Graded replays are saved with the verifier logs. The reward file of the three 60-minute tasks also has `progress`, the mean share of
-  what each case needed. It does not count towards the reward, but tells a near miss from a crash.
+- The three flying tasks (`sky-courier`, `crossed-wires`, `sky-volley`) save their graded replays with the verifier logs. Their reward file also
+  has `progress`, the mean share of what each case needed. It does not count towards the reward, but tells a near miss from a crash.
 
 ## Practice and calibration commands
 
@@ -120,11 +120,14 @@ repeatable, so do not build from a subdirectory. Swap in your own `bot.js` anywh
 ```
 
 **Watch a replay.** The viewer runs the same physics in the browser as WebAssembly and needs no server. Drop any `.rsim.gz` file onto
-the page, or pick a bundled one from the Replays drawer:
+the page, or pick a match from a league table or the Replays drawer:
 
 ```bash
 cd web && npm install && npm run export:assets && npm run build && npm run preview
 ```
+
+The tables, matches and bot code on the page come from the results in [`docs/league`](../docs/league). After a new season, build
+them again with `npm run export:leagues`. It replays each match shown and stops if a score differs from the recorded season.
 
 ## Verify
 
@@ -138,7 +141,7 @@ This runs the real solutions with the real agent binary against the real probe d
 restart), and that all of these fail:
 
 - broken submissions;
-- the twenty [ablations](ablations/) of the 60-minute tasks (those that change an existing bot name it in `// extends` lines);
+- the twenty [ablations](ablations/) of the three flying tasks (those that change an existing bot name it in `// extends` lines);
 - the unadapted `pro-*` bots on both discovery tasks, even when handed the correct constants;
 - a squad with [one attacker and two parked cars](ablations/parked_cars.js), which wins 6 of 7 matches and passes every gate except
   participation.
@@ -148,7 +151,8 @@ restart), and that all of these fail:
 [`harbor-ci.yml`](../.github/workflows/harbor-ci.yml) repeats this on linux/amd64 and adds what needs containers: it builds every image,
 checks that the `agent` user can read neither the hidden world nor the counter, and grades oracle and nop with `harbor run`.
 
-All seven tasks pass both (December 2026, tag `v2.2.0` / commit `4bb78ef`, CI run `51521961719`):
+At tag `v2.2.0` all seven tasks passed both (December 2026, commit `4bb78ef`, CI run `51521961719`). The runtime image and the soccer task have
+changed since: its instructions, time limit, Python packages and submission format are new, its graded matches are not.
 
 | Check | Where | Result |
 | :--- | :--- | :--- |
@@ -160,7 +164,7 @@ All seven tasks pass both (December 2026, tag `v2.2.0` / commit `4bb78ef`, CI ru
 
 ## Run a pilot
 
-**In real Linux/amd64 containers (recommended for formal results).** Without `--tasks`, this runs the three 60-minute tasks:
+**In real Linux/amd64 containers (recommended for formal results).** Without `--tasks`, this runs the four 60-minute tasks:
 
 ```bash
 # 6-minute smoke test
@@ -178,20 +182,9 @@ harbor/run-container-pilot.sh --arm blind --agent claude --model claude-opus-5-6
 ([`Dockerfile.pilot`](docker/Dockerfile.pilot)), asserts compiler absence (or `g++` for `--arm compiler`), puts the agent on an
 `--internal` Docker network behind a logging HTTPS CONNECT allowlist proxy ([`pilot-proxy.py`](docker/pilot-proxy.py)) permitting only
 the chosen vendor's inference API, enforces `task.toml` CPU/RAM cgroups, and grades in the separate verifier container with `--replays`.
-It is built and unit-tested, but has [not yet been run end to end](KAGGLE_PROPOSAL.md#5-psychometric-acceptance-criteria-and-known-limitations)
+It is built and unit-tested, but has not yet been run end to end
 on a cloud x86-64 host: every pilot so far used the macOS setups described in the
 [evaluation report](../docs/PILOT_RESULTS.md#methodology-isolation-and-caveats).
-
-**Reproduce the `sky-volley` league ratings:**
-
-```bash
-# Recompute Elo, ANOVA, pairwise Welch t-stats, Spearman rho, and 3-cycles from saved results (~0.1 s):
-python3 harbor/run-volley-league.py --recompute docs/league/twelve_player_results.json
-python3 harbor/run-volley-league.py --recompute docs/league/seven_player_results.json
-
-# Or re-run all 2,640 rallies from scratch against the committed league bots (~4-6 min on CPU):
-python3 harbor/run-volley-league.py --manifest docs/league/twelve_player_manifest.json --out /tmp/league12.json
-```
 
 **Without Docker (macOS sandbox, for quick local checks):**
 
@@ -215,6 +208,29 @@ It needs no Docker and uses a macOS sandbox instead. That sandbox is close to th
 
 So read the transcript of a pass before quoting it.
 
+## Run a league
+
+[`run-league.py`](run-league.py) plays a full round-robin between finished bots and rates them. It handles both league games. In soccer every
+seed is played twice with the colours swapped, in volleyball the bots serve in turn.
+
+```bash
+# Rate the saved seasons again, no build needed
+python3 harbor/run-league.py --recompute docs/league/twelve_player_results.json          # volleyball, 12 bots
+python3 harbor/run-league.py --recompute docs/league/seven_player_results.json           # volleyball, overfitting study
+python3 harbor/run-league.py --recompute docs/league/soccer_season1/results.json         # soccer Season 1, 11 squads
+python3 harbor/run-league.py --recompute docs/league/soccer_pilot/results.json           # soccer pilot, 5 squads
+
+# Play them again from scratch, after cargo build --release (4 to 6 minutes each, Season 1 about 30)
+python3 harbor/run-league.py --manifest docs/league/twelve_player_manifest.json --out /tmp/volley.json
+python3 harbor/run-league.py --manifest docs/league/soccer_season1/manifest.json --out /tmp/season1.json
+python3 harbor/run-league.py --manifest docs/league/soccer_pilot/manifest.json --out /tmp/soccer.json
+```
+
+To enter a bot, add `[name, group, path]` to a manifest. Trials of one model share a group, and the report then compares models by the mean of
+their trials. It calls two models different only if no trial of one overlaps with a trial of the other. Built-in bots such as `native:aerial`
+can stand in place of a path. A soccer squad with [several controllers](tasks/squad-3v3-coordination/README.md#one-controller-or-three) is entered as
+a folder or as a list of three paths. The rules of a season are in the [design](../docs/DESIGN.md#league-rules).
+
 ## Repository layout
 
 | Path | Contents |
@@ -225,20 +241,22 @@ So read the transcript of a pass before quoting it.
 | [`crates/agent`](../crates/agent) | `rocket-bench-agent`, the only tool agents get |
 | [`crates/probed`](../crates/probed) | `rocket-bench-probed`, the hidden-world daemon |
 | [`crates/verifier`](../crates/verifier), [`crates/server`](../crates/server) | Graded drills, hidden worlds and scoring; `rocket-bench`, the host CLI and live server |
-| `harbor/` | The seven tasks, [ablations](ablations/), pilot scripts, league runner and the [proposal](KAGGLE_PROPOSAL.md) |
+| `harbor/` | The seven tasks, [ablations](ablations/), pilot scripts and the league runner |
 | [`docs/`](../docs) | [Evaluation report](../docs/PILOT_RESULTS.md), [league bots and raw results](../docs/league), README clips and the [archive](../docs/ARCHIVE.md) of retired tasks and earlier specs |
 | [`bots/`](../bots), [`sdk/ts`](../sdk/ts) | Example bots and the TypeScript SDK |
-| [`eval/`](../eval), [`scripts/`](../scripts) | Multi-provider eval harness, web asset export and transcript scrubber |
+| [`eval/`](../eval), [`scripts/`](../scripts) | An older chat-style harness that coaches the model and is not used for any result here; web asset and league export, league chart, and transcript scrubber |
 | [`web/`](../web), [`wasm/`](../wasm) | 3D WebAssembly viewer and its bundled replays |
 
 ## How the 60-minute tasks were calibrated
 
 **Spoilers.** Do not show this section to a model you want to test.
 
-A 60-minute task enters the suite only if the reference passes with a margin on cases that were *not* selected, and if submissions that lack
+This section covers the three flying tasks. The soccer task became a 60-minute league entry later, and its
+qualifier is the unchanged 15-minute test.
+
+A flying task enters the suite only if the reference passes with a margin on cases that were *not* selected, and if submissions that lack
 one essential idea fail. "Fresh" cases below were drawn at random after the suites were fixed. Rows marked "blind" or "hinted" are model attempts at the
-task itself, one each unless the row says otherwise; all other rows are our own tests. (Staying in the suite takes repeated model trials as well, see the
-[proposal](KAGGLE_PROPOSAL.md#5-psychometric-acceptance-criteria-and-known-limitations).)
+task itself, one each unless the row says otherwise; all other rows are our own tests.
 
 All three tasks share the same core skill, balancing a ball on a flying car: alone (`sky-courier`), in a car that breaks (`crossed-wires`), and
 against an opponent (`sky-volley`). We chose this domain after `claude-opus-5-6` solved two earlier prototypes on its first blind attempt

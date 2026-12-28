@@ -8,7 +8,7 @@ use rocket_bench_protocol::{
     BotController, BotErrorLog, CarActivity, EventKind, GauntletCaseResult, ReplayFile, Team,
 };
 use rocket_bench_sim::{
-    BotSlot, DrillSpec, MatchConfig, MutatorSpec, PhysicsConstants, run_drill, run_match,
+    BotSlot, DrillSpec, MatchConfig, MutatorSpec, PhysicsConstants, run_drill, run_match, team_name,
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
@@ -275,7 +275,7 @@ fn check_physics(
 fn play_series(
     ms: &MatchSeriesSpec,
     world: &MutatorSpec,
-    make_bot: &mut dyn FnMut() -> Result<Box<dyn BotController>>,
+    make_bot: &mut dyn FnMut(usize) -> Result<Box<dyn BotController>>,
     make_opponent: &mut dyn FnMut(&str) -> Result<Box<dyn BotController>>,
     errors: &mut BotErrorLog,
 ) -> Result<MatchSeriesReport> {
@@ -283,8 +283,8 @@ fn play_series(
     let mut goal_diff = 0_i32;
     for &seed in &ms.seeds {
         let mut slots = Vec::with_capacity(ms.team_size * 2);
-        for _ in 0..ms.team_size {
-            slots.push(BotSlot { team: Team::Blue, controller: make_bot()? });
+        for car in 0..ms.team_size {
+            slots.push(BotSlot { team: Team::Blue, controller: make_bot(car)? });
         }
         for _ in 0..ms.team_size {
             slots.push(BotSlot { team: Team::Orange, controller: make_opponent(&ms.opponent)? });
@@ -506,17 +506,20 @@ pub fn run_frontier_suite(
 
 /// Score a submission against a suite.
 ///
-/// `make_bot` is called for a fresh sandbox per drill and per car. A submission that fails to load
-/// yields a zero-reward report; `Err` is reserved for problems with the suite or the engine.
+/// `make_bot` is called with the number of a car, from 0, for a fresh sandbox per drill and per car. Drills have only
+/// car 0. A submission with a controller that fails to load yields a zero-reward report; `Err` is reserved for problems
+/// with the suite or the engine.
 pub fn run_scenario_suite(
     suite: &ScenarioSuiteSpec,
-    mut make_bot: impl FnMut() -> Result<Box<dyn BotController>>,
+    mut make_bot: impl FnMut(usize) -> Result<Box<dyn BotController>>,
     mut make_opponent: impl FnMut(&str) -> Result<Box<dyn BotController>>,
     physics_report: Option<&serde_json::Value>,
 ) -> Result<SuiteEvalReport> {
     let world = suite.world()?;
-    let bot_id = match make_bot() {
-        Ok(bot) => bot.id().to_string(),
+    let team_size = suite.match_series.as_ref().map_or(1, |ms| ms.team_size);
+    let ids = (0..team_size).map(|car| Ok(make_bot(car)?.id().to_string())).collect::<Result<Vec<_>>>();
+    let bot_id = match ids {
+        Ok(ids) => team_name(&ids.iter().map(String::as_str).collect::<Vec<_>>()),
         Err(e) => {
             let reason = format!("Submission failed to load: {e:#}");
             return Ok(SuiteEvalReport::rejected(&suite.suite_id, "unloadable", reason));
@@ -535,7 +538,7 @@ pub fn run_scenario_suite(
 
     let mut drill_cases = Vec::new();
     for drill in suite.all_drills() {
-        let (case, roll) = run_drill(&world, &drill, make_bot()?.as_mut())?;
+        let (case, roll) = run_drill(&world, &drill, make_bot(0)?.as_mut())?;
         bot_errors.absorb(&drill.name, roll.errors);
         drill_cases.push(case);
     }

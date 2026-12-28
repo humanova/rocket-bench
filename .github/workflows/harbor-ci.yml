@@ -71,7 +71,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 120
     env:
-      RUNTIME_IMAGE: rocket-bench/runtime:2.0.0
+      RUNTIME_IMAGE: rocket-bench/runtime:2.4.0
     steps:
       - uses: actions/checkout@v7
 

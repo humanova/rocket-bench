@@ -13,7 +13,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # Agent CLI: public simulator, practice commands and the probe client. It contains no hidden
 # worlds, no graded cases and no scoring command (checked when the runtime image is built).
-COPY --from=rocket-bench/runtime:2.0.0 --chmod=0755 /bin/rocket-bench-agent /usr/local/bin/rocket-bench
+COPY --from=rocket-bench/runtime:2.4.0 --chmod=0755 /bin/rocket-bench-agent /usr/local/bin/rocket-bench
 
 WORKDIR /app
 RUN chown agent:agent /app

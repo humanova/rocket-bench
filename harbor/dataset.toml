@@ -4,8 +4,8 @@
 
 [dataset]
 name = "rocket-bench/cyber-physical-suite"
-version = "2.2.0"
-description = "Agents build the brain, a deterministic 120 Hz physics engine (RocketSim) is the judge. Seven tasks in three tracks: a League of bots playing volleyball in mid-air, Adaptive Control of a ball on a flying car, healthy or breaking down, and shorter Calibration tasks for aerial control, rule discovery and 3v3 teamwork."
+version = "2.4.0"
+description = "Agents build the brain, a deterministic 120 Hz physics engine (RocketSim) is the judge. Seven tasks in three tracks: a League of bots playing 3v3 soccer and volleyball in mid-air, Adaptive Control of a ball on a flying car, healthy or breaking down, and shorter Calibration tasks for aerial control and rule discovery."
 keywords = [
     "contact-rich-control",
     "adaptive-control",
@@ -33,6 +33,10 @@ path = "tasks/crossed-wires"
 # League track, 60 minutes
 
 [[tasks]]
+name = "rocket-bench/squad-3v3-coordination"
+path = "tasks/squad-3v3-coordination"
+
+[[tasks]]
 name = "rocket-bench/sky-volley"
 path = "tasks/sky-volley"
 
@@ -49,7 +53,3 @@ path = "tasks/rule-discovery-lunar-drift"
 [[tasks]]
 name = "rocket-bench/rule-discovery-crosswind"
 path = "tasks/rule-discovery-crosswind"
-
-[[tasks]]
-name = "rocket-bench/squad-3v3-coordination"
-path = "tasks/squad-3v3-coordination"

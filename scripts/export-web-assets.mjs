@@ -1,12 +1,11 @@
 #!/usr/bin/env node
 /**
- * Exports all browser-runnable bot bundles, source files, leaderboard JSON, and sample replays
- * into `web/public/` so `rocket-bench` runs 100% standalone in any browser / static host
+ * Exports all browser-runnable bot bundles and source files into `web/public/` so `rocket-bench` runs 100% standalone in any browser / static host
  * (GitHub Pages, Cloudflare Pages, Vercel, or `vite preview`) with ZERO backend server!
+ * League tables and replays come from scripts/export-leagues.py.
  */
 import fs from "node:fs";
 import path from "node:path";
-import zlib from "node:zlib";
 import { execFileSync } from "node:child_process";
 
 const REPO_ROOT = path.resolve(import.meta.dirname, "..");
@@ -25,18 +24,13 @@ function writeBotBundle(srcPath, destPath) {
 const BOTS_DIR = path.join(REPO_ROOT, "bots");
 const SDK_DIST_DIR = path.join(REPO_ROOT, "sdk/ts/dist");
 const SDK_SRC_DIR = path.join(REPO_ROOT, "sdk/ts/src/bots");
-const REPLAYS_DIR = path.join(REPO_ROOT, "replays");
 
 const PUB_DIR = path.join(REPO_ROOT, "web/public");
 const PUB_BOTS_DIR = path.join(PUB_DIR, "bots");
 const PUB_BOT_SRC_DIR = path.join(PUB_DIR, "bots/src");
-const PUB_DATA_DIR = path.join(PUB_DIR, "data");
-const PUB_REPLAYS_DIR = path.join(PUB_DIR, "replays");
 
 fs.mkdirSync(PUB_BOTS_DIR, { recursive: true });
 fs.mkdirSync(PUB_BOT_SRC_DIR, { recursive: true });
-fs.mkdirSync(PUB_DATA_DIR, { recursive: true });
-fs.mkdirSync(PUB_REPLAYS_DIR, { recursive: true });
 
 const safeSlug = (id) => id.replace(/[^a-zA-Z0-9._-]/g, "_");
 
@@ -145,14 +139,15 @@ for (const nativeId of ["native:aerial", "native:striker", "native:goalkeeper", 
 
 // Put flagship frontier LLM bots + pro bots first for default showcase & dropdown order
 const orderScore = (b) => {
-  if (b.bot_id === "gemini-4-neon-xhigh") return 0;
-  if (b.bot_id === "claude-opus-5-5") return 1;
-  if (b.bot_id === "pro-air-striker") return 2;
-  if (b.bot_id === "pro-grand-tactician") return 3;
-  if (b.bot_id === "pro-flick-enforcer") return 4;
-  if (b.runnable_in_browser && b.tier === "eval") return 5;
-  if (b.runnable_in_browser) return 6;
-  return 7;
+  if (b.bot_id === "claude-opus-5-6") return 0;
+  if (b.bot_id === "gemini-4-neon-xhigh") return 1;
+  if (b.bot_id === "claude-opus-5-5") return 2;
+  if (b.bot_id === "pro-air-striker") return 3;
+  if (b.bot_id === "pro-grand-tactician") return 4;
+  if (b.bot_id === "pro-flick-enforcer") return 5;
+  if (b.runnable_in_browser && b.tier === "eval") return 6;
+  if (b.runnable_in_browser) return 7;
+  return 8;
 };
 catalog.sort((a, b) => orderScore(a) - orderScore(b) || a.bot_id.localeCompare(b.bot_id));
 
@@ -169,89 +164,4 @@ for (const [dir, url, ext] of [
   }
 }
 
-// 4. Export leaderboard JSON
-const lbPath = path.join(REPLAYS_DIR, "leaderboard.json");
-if (fs.existsSync(lbPath)) {
-  fs.copyFileSync(lbPath, path.join(PUB_DATA_DIR, "leaderboard.json"));
-}
-
-// 5. Export top 12 recent replays (with pro matchups prioritized) for static browser playback
-const replaySummaries = [];
-const knownBots = new Set(catalog.map((c) => c.bot_id));
-if (fs.existsSync(REPLAYS_DIR)) {
-  const files = fs
-    .readdirSync(REPLAYS_DIR)
-    .filter((f) => f.endsWith(".rsim.gz"))
-    .map((f) => {
-      const full = path.join(REPLAYS_DIR, f);
-      return { f, full, mtime: fs.statSync(full).mtimeMs, size: fs.statSync(full).size };
-    })
-    .sort((a, b) => {
-      const aFlag = a.f.includes("gemini-4-neon") || a.f.includes("claude-opus") ? 2 : a.f.includes("pro-") ? 1 : 0;
-      const bFlag = b.f.includes("gemini-4-neon") || b.f.includes("claude-opus") ? 2 : b.f.includes("pro-") ? 1 : 0;
-      return bFlag - aFlag || b.mtime - a.mtime;
-    });
-
-  // Clean stale non-frontier copies in web/public/replays (preserve curated frontier_*.rsim.gz)
-  for (const old of fs.readdirSync(PUB_REPLAYS_DIR)) {
-    if (old.endsWith(".rsim.gz") && !old.startsWith("frontier_")) {
-      fs.unlinkSync(path.join(PUB_REPLAYS_DIR, old));
-    }
-  }
-
-  // Keep curated frontier showcase replays at the top of replays.json
-  for (const f of fs.readdirSync(PUB_REPLAYS_DIR).filter((x) => x.startsWith("frontier_") && x.endsWith(".rsim.gz")).sort()) {
-    try {
-      const full = path.join(PUB_REPLAYS_DIR, f);
-      const rep = JSON.parse(zlib.gunzipSync(fs.readFileSync(full)).toString("utf8"));
-      replaySummaries.push({
-        match_id: rep.header.match_id,
-        created_at: rep.header.created_at,
-        blue_bot: rep.header.blue_bot,
-        orange_bot: rep.header.orange_bot,
-        score_blue: rep.header.final_score_blue,
-        score_orange: rep.header.final_score_orange,
-        winner: rep.header.winner,
-        duration_secs: rep.header.duration_secs,
-        file_name: f,
-        size_bytes: fs.statSync(full).size,
-      });
-    } catch {
-      // skip corrupt
-    }
-  }
-  const frontierCount = replaySummaries.length;
-
-  for (const item of files) {
-    if (replaySummaries.length >= frontierCount + 12) break;
-    try {
-      const raw = zlib.gunzipSync(fs.readFileSync(item.full));
-      const rep = JSON.parse(raw.toString("utf8"));
-      if (!knownBots.has(rep.header.blue_bot) || !knownBots.has(rep.header.orange_bot)) continue;
-      fs.copyFileSync(item.full, path.join(PUB_REPLAYS_DIR, item.f));
-      replaySummaries.push({
-        match_id: rep.header.match_id,
-        created_at: rep.header.created_at,
-        blue_bot: rep.header.blue_bot,
-        orange_bot: rep.header.orange_bot,
-        score_blue: rep.header.final_score_blue,
-        score_orange: rep.header.final_score_orange,
-        winner: rep.header.winner,
-        duration_secs: rep.header.duration_secs,
-        file_name: item.f,
-        size_bytes: item.size,
-      });
-    } catch {
-      // skip corrupt
-    }
-  }
-  if (replaySummaries.length > 0) {
-    fs.writeFileSync(path.join(PUB_DATA_DIR, "replays.json"), JSON.stringify(replaySummaries, null, 2));
-  }
-}
-
-console.log(
-  `Exported ${catalog.filter((c) => c.runnable_in_browser).length} browser-runnable bots` +
-    (replaySummaries.length > 0 ? `, ${replaySummaries.length} static replays, and leaderboard.json` : "") +
-    ` -> web/public/`
-);
+console.log(`Exported ${catalog.filter((c) => c.runnable_in_browser).length} browser-runnable bots -> web/public/`);

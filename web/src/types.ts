@@ -112,6 +112,14 @@ export interface MatchStats {
   total_ticks: number;
 }
 
+/** Who drives one car. */
+export interface CarController {
+  car_id: number;
+  team: Team;
+  /** `js:<file>`, `js:<squad>/<file>` or `native:<name>`. */
+  bot: string;
+}
+
 export interface ReplayHeader {
   version: number;
   match_id: string;
@@ -122,6 +130,8 @@ export interface ReplayHeader {
   seed: number;
   blue_bot: string;
   orange_bot: string;
+  /** Absent in older replays, solo runs and matches simulated in the browser. */
+  controllers?: CarController[];
   final_score_blue: number;
   final_score_orange: number;
   winner?: Team;
@@ -165,46 +175,45 @@ export interface BotManifest {
   gauntlet_categories?: GauntletCategories;
 }
 
-export interface BotSourceResponse {
-  bot_id: string;
-  runtime: string;
-  language: string;
-  source: string;
-  manifest?: BotManifest;
-}
-
-export interface LeaderboardEntry {
-  bot_id: string;
-  runtime: string;
+export interface LeagueEntrant {
+  id: string;
+  name: string;
+  /** A fixed opponent that plays in every season and is not ranked. */
+  anchor: boolean;
+  /** Mean of its bots. */
   elo: number;
-  wins: number;
-  losses: number;
-  draws: number;
-  goals_for: number;
-  goals_against: number;
-  gauntlet_score?: number;
-  gauntlet_categories?: GauntletCategories;
-  author_model?: string;
-  provider?: string;
-  eval_turns?: number;
-  estimated_cost_usd?: number;
-  summary?: string;
-  avg_double_commit_pct?: number;
-  avg_step_us?: number;
-  has_source?: boolean;
+  /** 95% interval, for entrants with a single bot. */
+  interval?: [number, number];
+  bots: { id: string; elo: number; source?: string }[];
 }
 
-export interface ReplaySummary {
-  match_id: string;
-  created_at: string;
-  blue_bot: string;
-  orange_bot: string;
-  score_blue: number;
-  score_orange: number;
-  winner?: Team;
-  duration_secs: number;
-  file_name: string;
-  size_bytes: number;
+export interface LeaguePair {
+  a: string;
+  b: string;
+  /** Points of `a`; a draw is half a point. */
+  won: number;
+  games: number;
+  /** A recorded match with `a` in blue, and its score. */
+  replay: string;
+  score: [number, number];
+}
+
+/** One table of `data/leagues.json`, written by scripts/export-leagues.py. */
+export interface League {
+  id: string;
+  name: string;
+  about: string;
+  note: string;
+  games: number;
+  entrants: LeagueEntrant[];
+  pairs: LeaguePair[];
+}
+
+/** A replay outside the leagues, from `results/recordings.json`. */
+export interface Recording {
+  title: string;
+  detail: string;
+  file: string;
 }
 
 export interface ArenaMeshData {
