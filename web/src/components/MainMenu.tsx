@@ -2,21 +2,20 @@ import React, { useState } from "react";
 import {
   ArrowLeft,
   ArrowLeftRight,
-  Cable,
   Film,
-  type LucideIcon,
-  Moon,
   Play,
-  Rocket,
   Swords,
   Target,
-  Waypoints,
-  Wind,
   X,
 } from "lucide-react";
 import { BotCatalogItem, League, LeaguePair, PhysicsProfile } from "../types";
 import { SOLO_TASK_BOT, SOLO_TASKS, SoloTaskId } from "../soloTasks";
 import { LeagueBoard } from "./LeagueBoard";
+import aerialControlIcon from "../icons/aerial-control.svg";
+import crossedWiresIcon from "../icons/crossed-wires.svg";
+import crosswindIcon from "../icons/crosswind.svg";
+import lunarDriftIcon from "../icons/lunar-drift.svg";
+import skyCourierIcon from "../icons/sky-courier.svg";
 
 interface MainMenuProps {
   catalog: BotCatalogItem[];
@@ -47,13 +46,12 @@ interface MainMenuProps {
 
 export const SOLO_TAB = "solo";
 
-/** The tint is the one that marks the same physics world during play. */
-const TASK_ICONS: Record<SoloTaskId, { Icon: LucideIcon; tint?: "lunar" | "wind" }> = {
-  "sky-courier": { Icon: Waypoints },
-  "crossed-wires": { Icon: Cable },
-  "aerial-control": { Icon: Rocket },
-  "lunar-drift": { Icon: Moon, tint: "lunar" },
-  crosswind: { Icon: Wind, tint: "wind" },
+const TASK_ICONS: Record<SoloTaskId, string> = {
+  "sky-courier": skyCourierIcon,
+  "crossed-wires": crossedWiresIcon,
+  "aerial-control": aerialControlIcon,
+  "lunar-drift": lunarDriftIcon,
+  crosswind: crosswindIcon,
 };
 
 type MenuView = "home" | "matchup" | "gauntlet";
@@ -180,22 +178,17 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
                   One car, no opponent. Pick a task to watch the bot of {SOLO_TASK_BOT} do it live in your browser.
                 </p>
                 <div className="task-list">
-                  {SOLO_TASKS.map((t) => {
-                    const { Icon, tint } = TASK_ICONS[t.id];
-                    return (
-                      <button key={t.id} className="league-row task-row" onClick={() => onStartTask(t.id)}>
-                        <span className={`task-icon ${tint ?? ""}`}>
-                          <Icon size={17} />
-                        </span>
-                        <span className="task-copy">
-                          <span className="league-name">{t.name}</span>
-                          <span className="task-about">{t.about}</span>
-                        </span>
-                        <span className="num league-elo">{t.score}</span>
-                        <Play size={13} />
-                      </button>
-                    );
-                  })}
+                  {SOLO_TASKS.map((t) => (
+                    <button key={t.id} className="league-row task-row" onClick={() => onStartTask(t.id)}>
+                      <img className="task-icon" src={TASK_ICONS[t.id]} alt="" width={40} height={40} />
+                      <span className="task-copy">
+                        <span className="league-name">{t.name}</span>
+                        <span className="task-about">{t.about}</span>
+                      </span>
+                      <span className="num league-elo">{t.score}</span>
+                      <Play size={13} />
+                    </button>
+                  ))}
                 </div>
                 <p className="league-note">
                   Scores are from the real test, one attempt each. The live runs use other courses and drills, except in

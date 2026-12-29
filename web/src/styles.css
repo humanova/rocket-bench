@@ -1309,8 +1309,8 @@ button.league-row:hover {
 
 /* Solo tasks */
 .league-row.task-row {
-  grid-template-columns: 32px minmax(0, 1fr) auto 14px;
-  padding-block: 8px;
+  grid-template-columns: 40px minmax(0, 1fr) auto 14px;
+  padding-block: 6px;
 }
 
 .league-row.task-row > svg {
@@ -1318,13 +1318,7 @@ button.league-row:hover {
 }
 
 .task-icon {
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: var(--accent-tint, var(--blue-tint));
-  color: var(--accent-ink, #1d4ed8);
+  display: block;
 }
 
 .task-copy {
@@ -1768,6 +1762,15 @@ button.league-row:hover {
   .league-row:not(.versus):not(.task-row) {
     grid-template-columns: 14px minmax(0, 1fr) 68px 38px 14px;
     gap: 7px;
+  }
+
+  .league-row.task-row {
+    grid-template-columns: 32px minmax(0, 1fr) auto 14px;
+  }
+
+  .task-icon {
+    width: 32px;
+    height: 32px;
   }
 
   .menu-btn-sub {
