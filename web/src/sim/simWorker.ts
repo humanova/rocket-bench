@@ -111,7 +111,7 @@ let wasm: WasmRocketSim | null = null;
 let wasmInitPromise: Promise<WasmRocketSim> | null = null;
 let stateBufPtr = 0;
 let padBufPtr = 0;
-// The site may live in a subfolder (GitHub Pages serves it under /rocket-bench/), so the domain alone is not enough
+// The site may live in a subfolder (the live site is under /rocket-bench/), so the domain alone is not enough
 let originUrl = self.location?.origin
   ? new URL(import.meta.env.BASE_URL, self.location.origin).href.replace(/\/$/, "")
   : "";
