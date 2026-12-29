@@ -752,6 +752,7 @@ body,
 }
 
 .menu-btn {
+  font-family: inherit;
   appearance: none;
   width: 100%;
   text-align: left;
@@ -830,8 +831,6 @@ body,
 
 .menu-btn.primary .menu-btn-sub {
   color: rgba(255, 255, 255, 0.84);
-  font-family: var(--font-mono);
-  font-size: 10.5px;
 }
 
 .menu-disclaimer {
@@ -880,8 +879,8 @@ body,
 .form-select {
   width: 100%;
   appearance: auto;
-  font-family: var(--font-mono);
-  font-size: 12px;
+  font-family: inherit;
+  font-size: 13px;
   font-weight: 600;
   color: var(--ink);
   background: #ffffff;

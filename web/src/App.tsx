@@ -37,6 +37,7 @@ import {
   ReplayHeader,
   Team,
 } from "./types";
+import { readable } from "./names";
 import { driverNames, teamName } from "./squad";
 import { SOLO_TASKS, SoloTaskId } from "./soloTasks";
 
@@ -431,8 +432,8 @@ export const App: React.FC = () => {
             bannerText: bannerRef.current?.text ?? null,
             bannerTeam: bannerRef.current?.team,
             faultBanner: faultActive ? "WIRES CROSSED" : null,
-            blueName: cinema.blue ?? headerRef.current?.blue_bot ?? "Blue",
-            orangeName: cinema.orange ?? headerRef.current?.orange_bot ?? "Orange",
+            blueName: cinema.blue ?? readable(headerRef.current?.blue_bot ?? "Blue"),
+            orangeName: cinema.orange ?? readable(headerRef.current?.orange_bot ?? "Orange"),
             scoreBlue: hudRef.current.scoreBlue,
             scoreOrange: hudRef.current.scoreOrange,
             mode: headerRef.current?.mode ?? "3v3",
@@ -539,12 +540,20 @@ export const App: React.FC = () => {
 
     void fetch(assetUrl("/results/leagues.json"))
       .then((res) => (res.ok ? (res.json() as Promise<League[]>) : []))
-      .then(setLeagues)
+      .then((loaded) =>
+        setLeagues(
+          loaded.map((l) => ({
+            ...l,
+            note: readable(l.note),
+            entrants: l.entrants.map((e) => ({ ...e, name: readable(e.name) })),
+          }))
+        )
+      )
       .catch(() => {});
 
     void fetch(assetUrl("/results/recordings.json"))
       .then((res) => (res.ok ? (res.json() as Promise<Recording[]>) : []))
-      .then(setRecordings)
+      .then((loaded) => setRecordings(loaded.map((r) => ({ ...r, detail: readable(r.detail) }))))
       .catch(() => {});
 
     return catalogPromise;

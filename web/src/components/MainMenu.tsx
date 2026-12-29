@@ -9,6 +9,7 @@ import {
   X,
 } from "lucide-react";
 import { BotCatalogItem, League, LeaguePair, PhysicsProfile } from "../types";
+import { botName } from "../names";
 import { SOLO_TASK_BOT, SOLO_TASKS, SoloTaskId } from "../soloTasks";
 import { LeagueBoard } from "./LeagueBoard";
 import aerialControlIcon from "../icons/aerial-control.svg";
@@ -72,7 +73,7 @@ const BotSelect: React.FC<{
       <optgroup key={g.label} label={g.label}>
         {g.list.map((b) => (
           <option key={b.bot_id} value={b.bot_id}>
-            {b.bot_id.replace(/^js:/, "")}
+            {botName(b.bot_id)}
           </option>
         ))}
       </optgroup>
@@ -175,7 +176,7 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
             {solo && (
               <div className="league-body">
                 <p className="league-about">
-                  One car, no opponent. Pick a task to watch the bot of {SOLO_TASK_BOT} do it live in your browser.
+                  One car, no opponent. Pick a task to watch {botName(SOLO_TASK_BOT)}&rsquo;s bot do it live in your browser.
                 </p>
                 <div className="task-list">
                   {SOLO_TASKS.map((t) => (
