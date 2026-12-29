@@ -576,6 +576,12 @@ body,
   border-color: var(--border-strong);
 }
 
+.btn.pill-outline.active-blue {
+  background: var(--blue);
+  border-color: var(--blue);
+  color: #ffffff;
+}
+
 .hint-chip {
   font-family: var(--font-mono);
   font-size: 10.5px;
@@ -680,8 +686,14 @@ body,
   padding: calc(28px + var(--safe-t)) calc(36px + var(--safe-r)) calc(28px + var(--safe-b)) calc(36px + var(--safe-l));
 }
 
+.menu-overlay[hidden] {
+  display: none;
+}
+
 .menu-card {
   pointer-events: auto;
+  /* Pages differ in height; the panel stays where it is. */
+  align-self: flex-start;
   width: min(382px, 100%);
   max-height: 100%;
   overflow-y: auto;
@@ -703,9 +715,20 @@ body,
 }
 
 .menu-brand {
-  display: flex;
-  flex-direction: column;
-  gap: 7px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 5px;
+}
+
+.menu-brand .menu-tagline {
+  grid-column: 1 / -1;
+}
+
+.menu-close {
+  margin: -6px -8px -6px 0;
+  padding: 7px;
+  justify-content: center;
 }
 
 .menu-logo {
@@ -811,24 +834,6 @@ body,
   font-size: 10.5px;
 }
 
-.menu-footer {
-  padding-top: 12px;
-  border-top: 1px solid var(--border);
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.menu-engine-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
-  font-weight: 600;
-  color: #047857;
-}
-
 .menu-disclaimer {
   font-size: 10.5px;
   color: var(--muted);
@@ -843,6 +848,8 @@ body,
 }
 
 .menu-subhead-title {
+  flex: 1;
+  text-align: center;
   font-size: 15px;
   font-weight: 700;
   letter-spacing: -0.015em;
@@ -865,12 +872,9 @@ body,
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  font-family: var(--font-mono);
-  font-size: 10.5px;
+  font-size: 12px;
   font-weight: 600;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-  color: var(--muted);
+  color: var(--secondary);
 }
 
 .form-select {
@@ -984,8 +988,6 @@ body,
 
 /* Home page: league tables */
 .menu-home {
-  /* Tables and detail pages differ in height; the panel stays where it is. */
-  align-self: flex-start;
   width: min(580px, 100%);
 }
 
@@ -1230,24 +1232,99 @@ button.league-row:hover {
 }
 
 .menu-more {
-  display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  display: flex;
   gap: 8px;
 }
 
 .menu-more .btn {
+  flex: 1;
   justify-content: center;
   padding: 8px 6px;
 }
 
+/* What runs behind the menu, and the way back to it */
+.menu-now {
+  appearance: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 4px;
+  padding: 10px 4px 0;
+  border: 0;
+  border-top: 1px solid var(--border);
+  background: none;
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.menu-now:disabled {
+  cursor: default;
+}
+
+.menu-now .sb-live-dot {
+  width: 7px;
+  height: 7px;
+  flex-shrink: 0;
+}
+
+.menu-now-copy {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.menu-now-kind {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.menu-now-title {
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.menu-now-go {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--blue);
+}
+
+.menu-now:hover:not(:disabled) .menu-now-go {
+  text-decoration: underline;
+}
+
+.menu-now:focus-visible {
+  outline: 2px solid var(--blue);
+  outline-offset: 2px;
+}
+
+.menu-now:disabled .menu-now-go {
+  visibility: hidden;
+}
+
 /* Solo tasks */
 .league-row.task-row {
-  grid-template-columns: 14px minmax(0, 1fr) auto;
-  padding-block: 9px;
+  grid-template-columns: 32px minmax(0, 1fr) auto 14px;
+  padding-block: 8px;
 }
 
 .league-row.task-row > svg {
   color: var(--blue);
+}
+
+.task-icon {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: var(--accent-tint, var(--blue-tint));
+  color: var(--accent-ink, #1d4ed8);
 }
 
 .task-copy {
@@ -1330,8 +1407,8 @@ button.league-row:hover {
   }
 
   .menu-home {
-    padding: 16px;
-    gap: 14px;
+    padding: 14px 16px 12px;
+    gap: 10px;
   }
 
   .league-row {
@@ -1348,12 +1425,13 @@ button.league-row:hover {
     grid-template-columns: minmax(0, 1fr) 76px 62px;
   }
 
-  .versus-bar {
+  .versus-bar,
+  .versus-bar-head {
     display: none;
   }
 
-  .menu-more {
-    grid-template-columns: 1fr 1fr;
+  .league-switch .btn {
+    padding-inline: 4px;
   }
 }
 
@@ -1471,57 +1549,50 @@ button.league-row:hover {
     gap: 12px;
   }
 
-  .menu-card:has(.task-list) {
-    width: min(680px, 100%);
-  }
-
-  .task-list {
-    display: grid;
-    grid-template-columns: 1fr 1fr;
-    column-gap: 24px;
-  }
-
   /* Buttons on the left and the table on the right, so both show without scrolling */
   .menu-home {
     display: grid;
     grid-template-columns: 252px minmax(0, 1fr);
-    grid-template-rows: auto auto auto 1fr;
-    gap: 12px 20px;
+    grid-template-rows: auto auto 1fr;
+    gap: 10px 20px;
     width: min(800px, 100%);
+    align-items: start;
+  }
+
+  .menu-home > .league-switch,
+  .menu-home > .league-body {
+    grid-column: 2;
+  }
+
+  .menu-home > .league-switch {
+    grid-row: 1;
   }
 
   .menu-home > .league-body {
-    grid-column: 2;
-    grid-row: 1 / -1;
+    grid-row: 2 / -1;
   }
 
-  .menu-home .league-row:not(.versus) {
+  .menu-home > .menu-brand {
+    align-self: center;
+  }
+
+  /* The row that says what is playing does the same and is always in view here */
+  .menu-home .menu-close {
+    display: none;
+  }
+
+  .league-row.task-row {
+    padding-block: 5px;
+  }
+
+  .menu-home .league-row:not(.versus):not(.task-row) {
     grid-template-columns: 14px minmax(0, 1fr) 110px 38px 38px 14px;
     gap: 8px;
   }
 
-  .menu-home .menu-more {
-    grid-template-columns: 1fr 1fr;
-  }
-
   .menu-home .menu-btn-icon,
-  .menu-home .menu-engine-status {
-    display: none;
-  }
-}
-
-/* Safari's own bars leave about 290px */
-@media (max-height: 340px) and (min-width: 641px) {
   .menu-home .menu-tagline {
     display: none;
-  }
-
-  .menu-home {
-    row-gap: 9px;
-  }
-
-  .menu-home .menu-btn {
-    padding-block: 8px;
   }
 }
 
@@ -1538,13 +1609,14 @@ button.league-row:hover {
     white-space: normal;
   }
 
-  .menu-home .league-row:not(.versus) {
+  .menu-home .league-row:not(.versus):not(.task-row) {
     grid-template-columns: 14px minmax(0, 1fr) 84px 38px 14px;
   }
 
-  .menu-home .league-row:not(.versus) > :nth-child(5),
+  .menu-home .league-row:not(.versus):not(.task-row) > :nth-child(5),
   .menu-home .elo-axis i:nth-child(even),
-  .menu-home .versus-bar {
+  .menu-home .versus-bar,
+  .menu-home .versus-bar-head {
     display: none;
   }
 

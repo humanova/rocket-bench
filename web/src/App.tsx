@@ -7,7 +7,7 @@ import {
   Eye,
   Film,
   Gauge,
-  Home,
+  Menu,
   Pause,
   Play,
   Radio,
@@ -279,8 +279,8 @@ export const App: React.FC = () => {
   const bannerTimerRef = useRef<number | null>(null);
 
   const [showReplays, setShowReplays] = useState(false);
-  const [leaguePage, setLeaguePage] = useState<{ league: string; entrant: string | null }>({
-    league: "soccer",
+  const [menuPage, setMenuPage] = useState<{ tab: string; entrant: string | null }>({
+    tab: "soccer",
     entrant: null,
   });
   const [catalog, setCatalog] = useState<BotCatalogItem[]>([]);
@@ -953,10 +953,8 @@ export const App: React.FC = () => {
   };
 
   const openReplays = useCallback(() => setShowReplays(true), []);
-  const openLeague = useCallback(
-    (league: string, entrant: string | null) => setLeaguePage({ league, entrant }),
-    []
-  );
+  const openTab = useCallback((tab: string, entrant: string | null) => setMenuPage({ tab, entrant }), []);
+  const closeMenu = useCallback(() => setShowMainMenu(false), []);
   const watchPair = useCallback(
     (pair: LeaguePair) => void loadReplayFromStaticOrServer(pair.replay),
     [loadReplayFromStaticOrServer]
@@ -969,6 +967,14 @@ export const App: React.FC = () => {
 
   const physics = matchPhysics(header);
   const flight = isFlight(header);
+  const nowPlaying = useMemo(() => {
+    const blue = teamName(header, "blue");
+    if (sourceMode === "replay") return { kind: "Replay", title: `${blue} vs ${teamName(header, "orange")}` };
+    if (!header) return { kind: "Live", title: "Loading the match…" };
+    if (isFlight(header)) return { kind: "Live", title: `${blue} in ${modeName(header)}` };
+    if (simMode === "gauntlet") return { kind: "Live", title: `${blue} in the drills` };
+    return { kind: "Live", title: `${blue} vs ${teamName(header, "orange")}` };
+  }, [header, sourceMode, simMode]);
   const activeDrill = gauntletState ? gauntletState.results[gauntletState.currentIndex] : null;
   const gauntletPassed = gauntletState
     ? gauntletState.results.filter((r) => r.status === "pass").length
@@ -1046,19 +1052,19 @@ export const App: React.FC = () => {
       />
 
       {/* CLEAN EDITORIAL MAIN MENU FLOATING OVER LIVE BROWSER 3V3 SHOWCASE */}
-      {!cinema.enabled && showMainMenu && (
+      {!cinema.enabled && (
         <MainMenu
           catalog={catalog}
           wasmReady={wasmReady}
           leagues={leagues}
-          leagueId={leaguePage.league}
-          entrantId={leaguePage.entrant}
-          onOpenLeague={openLeague}
+          tab={menuPage.tab}
+          entrantId={menuPage.entrant}
+          onOpenTab={openTab}
           onWatchPair={watchPair}
           assetUrl={assetUrl}
-          liveBlue={header?.blue_bot ?? "claude-opus-5-6"}
-          liveOrange={header?.orange_bot ?? "gemini-4-neon-xhigh"}
-          onWatchShowcase={startShowcase}
+          open={showMainMenu}
+          playing={nowPlaying}
+          onClose={closeMenu}
           onStartCustomMatch={startCustomMatch}
           onStartGauntlet={startLiveGauntlet}
           onStartTask={startSoloTask}
@@ -1279,10 +1285,10 @@ export const App: React.FC = () => {
               <button
                 className="btn pill-outline"
                 onClick={() => setShowMainMenu(true)}
-                title="Home and league tables (Esc)"
-                aria-label="Home"
+                title="Open the menu (Esc)"
+                aria-label="Menu"
               >
-                <Home size={13} /> <span className="dock-text">Home</span>
+                <Menu size={13} /> <span className="dock-text">Menu</span>
               </button>
 
               <div className="dock-divider" />

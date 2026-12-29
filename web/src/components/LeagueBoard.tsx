@@ -179,13 +179,19 @@ export const LeagueBoard: React.FC<LeagueBoardProps> = ({ league, selectedId, on
     <div className="league-detail">
       <div className="league-detail-head">
         <button className="btn pill-outline" onClick={() => onSelect(null)}>
-          <ArrowLeft size={13} /> Table
+          <ArrowLeft size={13} /> Back
         </button>
         <span className="league-detail-name">{entrant.name}</span>
         <span className="num league-elo">{entrant.elo}</span>
       </div>
       {span(entrant)[0] < span(entrant)[1] && <p className="league-note">{spanText(entrant)}</p>}
       <div className="league-table">
+        <div className="league-row league-head versus">
+          <span>Against</span>
+          <span className="versus-bar-head" />
+          <span className="num">Won</span>
+          <span className="num">Replay</span>
+        </div>
         {recordOf(league, entrant.id).map(({ pair, opponent, won, score }) => (
           <div key={opponent.id} className={`league-row versus ${opponent.anchor ? "anchor" : ""}`}>
             <span className="league-name">{opponent.name}</span>

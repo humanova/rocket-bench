@@ -21,14 +21,14 @@ export const SOLO_TASKS: SoloTask[] = [
   {
     id: "sky-courier",
     name: "Sky courier",
-    about: "Carry a ball through floating beacons",
+    about: "Carry a ball through the beacons",
     score: "20/20",
     run: { kind: "courier", broken: false },
   },
   {
     id: "crossed-wires",
     name: "Crossed wires",
-    about: "Keep flying when the controls get rewired",
+    about: "Keep flying with rewired controls",
     score: "16/20",
     run: { kind: "courier", broken: true },
   },
@@ -42,14 +42,14 @@ export const SOLO_TASKS: SoloTask[] = [
   {
     id: "lunar-drift",
     name: "Lunar drift",
-    about: "Play in low gravity after measuring it",
+    about: "Low gravity it must measure first",
     score: "15/16",
     run: { kind: "drills", set: "practice", physics: "lunar_drift" },
   },
   {
     id: "crosswind",
     name: "Crosswind",
-    about: "Play in a strong wind after measuring it",
+    about: "Strong wind it must measure first",
     score: "14/16",
     run: { kind: "drills", set: "practice", physics: "crosswind_gale" },
   },

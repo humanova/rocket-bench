@@ -2,12 +2,17 @@ import React, { useState } from "react";
 import {
   ArrowLeft,
   ArrowLeftRight,
-  Cpu,
+  Cable,
   Film,
+  type LucideIcon,
+  Moon,
   Play,
-  Radio,
+  Rocket,
   Swords,
   Target,
+  Waypoints,
+  Wind,
+  X,
 } from "lucide-react";
 import { BotCatalogItem, League, LeaguePair, PhysicsProfile } from "../types";
 import { SOLO_TASK_BOT, SOLO_TASKS, SoloTaskId } from "../soloTasks";
@@ -17,14 +22,17 @@ interface MainMenuProps {
   catalog: BotCatalogItem[];
   wasmReady: boolean;
   leagues: League[];
-  leagueId: string;
+  /** The open tab: a league id, or SOLO_TAB. */
+  tab: string;
   entrantId: string | null;
-  onOpenLeague: (leagueId: string, entrantId: string | null) => void;
+  onOpenTab: (tab: string, entrantId: string | null) => void;
   onWatchPair: (pair: LeaguePair) => void;
   assetUrl: (p: string) => string;
-  liveBlue: string;
-  liveOrange: string;
-  onWatchShowcase: () => void;
+  /** Closed, it stays mounted so that it opens where it was left. */
+  open: boolean;
+  /** What runs behind the menu. */
+  playing: { kind: string; title: string };
+  onClose: () => void;
   onStartCustomMatch: (
     blueId: string,
     orangeId: string,
@@ -37,27 +45,55 @@ interface MainMenuProps {
   onOpenReplays: () => void;
 }
 
-type MenuView = "home" | "matchup" | "tasks" | "gauntlet";
+export const SOLO_TAB = "solo";
 
-function tierTag(b: BotCatalogItem): string {
-  if (b.bot_id.startsWith("gemini-") || b.bot_id.startsWith("claude-")) return "LLM";
-  if (b.tier === "pro") return "PRO";
-  if (b.tier === "eval") return "EVAL";
-  return "BASE";
-}
+/** The tint is the one that marks the same physics world during play. */
+const TASK_ICONS: Record<SoloTaskId, { Icon: LucideIcon; tint?: "lunar" | "wind" }> = {
+  "sky-courier": { Icon: Waypoints },
+  "crossed-wires": { Icon: Cable },
+  "aerial-control": { Icon: Rocket },
+  "lunar-drift": { Icon: Moon, tint: "lunar" },
+  crosswind: { Icon: Wind, tint: "wind" },
+};
+
+type MenuView = "home" | "matchup" | "gauntlet";
+
+const byLlm = (b: BotCatalogItem) => b.bot_id.startsWith("gemini-") || b.bot_id.startsWith("claude-");
+
+const BotSelect: React.FC<{
+  id: string;
+  bots: BotCatalogItem[];
+  value: string;
+  onChange: (id: string) => void;
+}> = ({ id, bots, value, onChange }) => (
+  <select id={id} className="form-select" value={value} onChange={(e) => onChange(e.target.value)}>
+    {[
+      { label: "Written by LLMs", list: bots.filter(byLlm) },
+      { label: "Scripts", list: bots.filter((b) => !byLlm(b)) },
+    ].map((g) => (
+      <optgroup key={g.label} label={g.label}>
+        {g.list.map((b) => (
+          <option key={b.bot_id} value={b.bot_id}>
+            {b.bot_id.replace(/^js:/, "")}
+          </option>
+        ))}
+      </optgroup>
+    ))}
+  </select>
+);
 
 export const MainMenu: React.FC<MainMenuProps> = React.memo(({
   catalog,
   wasmReady,
   leagues,
-  leagueId,
+  tab,
   entrantId,
-  onOpenLeague,
+  onOpenTab,
   onWatchPair,
   assetUrl,
-  liveBlue,
-  liveOrange,
-  onWatchShowcase,
+  open,
+  playing,
+  onClose,
   onStartCustomMatch,
   onStartGauntlet,
   onStartTask,
@@ -68,45 +104,56 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
   const defaultOrange = runnable[1]?.bot_id ?? runnable[0]?.bot_id ?? "pro-grand-tactician";
 
   const [view, setView] = useState<MenuView>("home");
-  const [blueBot, setBlueBot] = useState<string>(defaultBlue);
-  const [orangeBot, setOrangeBot] = useState<string>(defaultOrange);
+  const [blueBot, setBlueBot] = useState<string | null>(null);
+  const [orangeBot, setOrangeBot] = useState<string | null>(null);
   const [teamSize, setTeamSize] = useState<number>(3);
   const [durationSecs, setDurationSecs] = useState<number>(90);
   const [physicsProfile, setPhysicsProfile] = useState<PhysicsProfile>("standard");
 
-  const [gauntletBot, setGauntletBot] = useState<string>(defaultBlue);
+  const [gauntletBot, setGauntletBot] = useState<string | null>(null);
   const [gauntletStart, setGauntletStart] = useState<number>(0);
 
-  // Sync defaults once catalog arrives
-  const effectiveBlue = runnable.some((b) => b.bot_id === blueBot) ? blueBot : defaultBlue;
-  const effectiveOrange = runnable.some((b) => b.bot_id === orangeBot) ? orangeBot : defaultOrange;
-  const effectiveGauntlet = runnable.some((b) => b.bot_id === gauntletBot) ? gauntletBot : defaultBlue;
+  // The catalog arrives after the first render, so its first bots are the choice until the user makes one
+  const effectiveBlue = blueBot ?? defaultBlue;
+  const effectiveOrange = orangeBot ?? defaultOrange;
+  const effectiveGauntlet = gauntletBot ?? defaultBlue;
 
-  const league = leagues.find((l) => l.id === leagueId) ?? leagues[0];
+  const solo = tab === SOLO_TAB;
+  const league = solo ? undefined : (leagues.find((l) => l.id === tab) ?? leagues[0]);
   const [first, second] = league?.entrants.filter((e) => !e.anchor) ?? [];
   const top = league?.pairs.find((p) => p.a === first?.id && p.b === second?.id);
 
+  const close = (
+    <button className="btn menu-close" onClick={onClose} title="Close the menu (Esc)" aria-label="Close the menu">
+      <X size={16} />
+    </button>
+  );
+
   return (
-    <div className="menu-overlay">
+    <div className="menu-overlay" hidden={!open}>
       <div className={`surface menu-card ${view === "home" ? "menu-home" : ""}`}>
         {view === "home" && (
           <>
             <div className="menu-brand">
               <h1 className="menu-logo">rocket-bench</h1>
+              {close}
               <p className="menu-tagline">AI agents write bots that compete in rocket soccer and volleyball.</p>
             </div>
 
             <div className="league-switch seg-group">
-              {leagues.map((l) => (
-                <button
-                  key={l.id}
-                  className={`btn ${l === league ? "active" : ""}`}
-                  aria-pressed={l === league}
-                  onClick={() => onOpenLeague(l.id, null)}
-                >
-                  {l.name}
-                </button>
-              ))}
+              {[...leagues, { id: SOLO_TAB, name: "Solo tasks" }].map((t) => {
+                const active = t.id === (league?.id ?? tab);
+                return (
+                  <button
+                    key={t.id}
+                    className={`btn ${active ? "active" : ""}`}
+                    aria-pressed={active}
+                    onClick={() => onOpenTab(t.id, null)}
+                  >
+                    {t.name}
+                  </button>
+                );
+              })}
             </div>
 
             {league && (
@@ -114,16 +161,46 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
                 {!entrantId && (
                   <p className="league-about">
                     {league.about} {league.games.toLocaleString("en-US")} {league.id === "volley" ? "rallies" : "matches"},
-                    everyone against everyone.
+                    everyone against everyone. Pick a row for its results and code.
                   </p>
                 )}
                 <LeagueBoard
                   league={league}
                   selectedId={entrantId}
-                  onSelect={(id) => onOpenLeague(league.id, id)}
+                  onSelect={(id) => onOpenTab(league.id, id)}
                   onWatch={onWatchPair}
                   assetUrl={assetUrl}
                 />
+              </div>
+            )}
+
+            {solo && (
+              <div className="league-body">
+                <p className="league-about">
+                  One car, no opponent. Pick a task to watch the bot of {SOLO_TASK_BOT} do it live in your browser.
+                </p>
+                <div className="task-list">
+                  {SOLO_TASKS.map((t) => {
+                    const { Icon, tint } = TASK_ICONS[t.id];
+                    return (
+                      <button key={t.id} className="league-row task-row" onClick={() => onStartTask(t.id)}>
+                        <span className={`task-icon ${tint ?? ""}`}>
+                          <Icon size={17} />
+                        </span>
+                        <span className="task-copy">
+                          <span className="league-name">{t.name}</span>
+                          <span className="task-about">{t.about}</span>
+                        </span>
+                        <span className="num league-elo">{t.score}</span>
+                        <Play size={13} />
+                      </button>
+                    );
+                  })}
+                </div>
+                <p className="league-note">
+                  Scores are from the real test, one attempt each. The live runs use other courses and drills, except in
+                  Aerial control.
+                </p>
               </div>
             )}
 
@@ -134,7 +211,7 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
                     <Play size={16} />
                   </span>
                   <span className="menu-btn-copy">
-                    <span className="menu-btn-title">Watch first against second</span>
+                    <span className="menu-btn-title">Watch the top two</span>
                     <span className="menu-btn-sub">
                       {first.name} vs {second.name}
                     </span>
@@ -142,32 +219,31 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
                 </button>
               )}
               <div className="menu-more">
-                <button className="btn pill-outline" onClick={onWatchShowcase} title={`${liveBlue} vs ${liveOrange}, simulated in this browser`}>
-                  <Radio size={13} /> Live match
-                </button>
-                <button className="btn pill-outline" onClick={() => setView("matchup")} disabled={runnable.length === 0}>
-                  <Swords size={13} /> Your matchup
-                </button>
-                <button className="btn pill-outline" onClick={() => setView("tasks")}>
-                  <Target size={13} /> Solo tasks
-                </button>
+                {league?.id === "soccer" && (
+                  <button className="btn pill-outline" onClick={() => setView("matchup")} disabled={runnable.length === 0}>
+                    <Swords size={13} /> Set up a match
+                  </button>
+                )}
+                {solo && (
+                  <button className="btn pill-outline" onClick={() => setView("gauntlet")} disabled={runnable.length === 0}>
+                    <Target size={13} /> Try another bot
+                  </button>
+                )}
                 <button className="btn pill-outline" onClick={onOpenReplays}>
-                  <Film size={13} /> Replays
+                  <Film size={13} /> All replays
                 </button>
               </div>
+              <button className="menu-now" onClick={onClose} disabled={!wasmReady && playing.kind === "Live"}>
+                <span className="sb-live-dot" />
+                <span className="menu-now-copy">
+                  <span className="menu-now-kind">Now playing, {playing.kind.toLowerCase()}</span>
+                  <span className="menu-now-title">{playing.title}</span>
+                </span>
+                <span className="menu-now-go">Watch</span>
+              </button>
             </div>
 
-            <div className="menu-footer">
-              <span className="menu-engine-status">
-                <Cpu size={12} />
-                {wasmReady
-                  ? "RocketSim WASM 120Hz · Local Browser Worker"
-                  : "Initializing RocketSim WASM…"}
-              </span>
-              <span className="menu-disclaimer">
-                MIT Open Source · Not affiliated with Psyonix or Epic Games.
-              </span>
-            </div>
+            <p className="menu-footer menu-disclaimer">MIT Open Source · Not affiliated with Psyonix or Epic Games.</p>
           </>
         )}
 
@@ -177,25 +253,16 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
               <button className="btn pill-outline" onClick={() => setView("home")}>
                 <ArrowLeft size={13} /> Back
               </button>
-              <span className="menu-subhead-title">Custom Matchup</span>
+              <span className="menu-subhead-title">Set up a match</span>
+              {close}
             </div>
 
             <div className="menu-form">
               <div className="form-field">
-                <label className="form-label">
-                  <span className="swatch blue" /> Blue Squad
+                <label className="form-label" htmlFor="blue-team">
+                  <span className="swatch blue" /> Blue team
                 </label>
-                <select
-                  className="form-select"
-                  value={effectiveBlue}
-                  onChange={(e) => setBlueBot(e.target.value)}
-                >
-                  {runnable.map((b) => (
-                    <option key={b.bot_id} value={b.bot_id}>
-                      [{tierTag(b)}] {b.bot_id}
-                    </option>
-                  ))}
-                </select>
+                <BotSelect id="blue-team" bots={runnable} value={effectiveBlue} onChange={setBlueBot} />
               </div>
 
               <div style={{ display: "flex", justifyContent: "center" }}>
@@ -207,30 +274,20 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
                     setOrangeBot(effectiveBlue);
                   }}
                 >
-                  <ArrowLeftRight size={12} /> Swap Sides
+                  <ArrowLeftRight size={12} /> Swap sides
                 </button>
               </div>
 
               <div className="form-field">
-                <label className="form-label">
-                  <span className="swatch orange" /> Orange Squad
+                <label className="form-label" htmlFor="orange-team">
+                  <span className="swatch orange" /> Orange team
                 </label>
-                <select
-                  className="form-select"
-                  value={effectiveOrange}
-                  onChange={(e) => setOrangeBot(e.target.value)}
-                >
-                  {runnable.map((b) => (
-                    <option key={b.bot_id} value={b.bot_id}>
-                      [{tierTag(b)}] {b.bot_id}
-                    </option>
-                  ))}
-                </select>
+                <BotSelect id="orange-team" bots={runnable} value={effectiveOrange} onChange={setOrangeBot} />
               </div>
 
               <div className="form-row-2">
                 <div className="form-field">
-                  <label className="form-label">Format</label>
+                  <label className="form-label">Players</label>
                   <div className="seg-group" style={{ width: "100%", justifyContent: "space-between" }}>
                     {[1, 2, 3].map((n) => (
                       <button
@@ -263,13 +320,13 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
               </div>
 
               <div className="form-field">
-                <label className="form-label">Physics Mode</label>
+                <label className="form-label">World</label>
                 <div className="seg-group" style={{ width: "100%", justifyContent: "space-between" }}>
                   {(
                     [
-                      { id: "standard", label: "Standard", tip: "Standard gravity (−650 uu/s²)" },
-                      { id: "lunar_drift", label: "Lunar Drift", tip: "Low gravity (−240 uu/s², 0.37× standard), slippery turf, lively 0.88 bounce" },
-                      { id: "crosswind_gale", label: "3D Crosswind", tip: "Sideways wind (+290 uu/s² along X), heavy gravity (−780 uu/s², 1.2× standard), high drag" },
+                      { id: "standard", label: "Normal", tip: "Standard gravity (−650 uu/s²)" },
+                      { id: "lunar_drift", label: "Low gravity", tip: "Low gravity (−240 uu/s², 0.37× standard), slippery turf, lively 0.88 bounce" },
+                      { id: "crosswind_gale", label: "Crosswind", tip: "Sideways wind (+290 uu/s² along X), heavy gravity (−780 uu/s², 1.2× standard), high drag" },
                     ] as const
                   ).map((p) => (
                     <button
@@ -291,57 +348,20 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
                   onStartCustomMatch(effectiveBlue, effectiveOrange, teamSize, durationSecs, physicsProfile)
                 }
               >
-                <Play size={14} /> Launch {teamSize}v{teamSize}
-                {physicsProfile === "lunar_drift"
-                  ? " · Lunar Drift"
-                  : physicsProfile === "crosswind_gale"
-                    ? " · 3D Crosswind"
-                    : " Match"}
+                <Play size={14} /> Start the match
               </button>
             </div>
-          </>
-        )}
-
-        {view === "tasks" && (
-          <>
-            <div className="menu-subhead">
-              <button className="btn pill-outline" onClick={() => setView("home")}>
-                <ArrowLeft size={13} /> Back
-              </button>
-              <span className="menu-subhead-title">Solo tasks</span>
-            </div>
-            <p className="menu-tagline">
-              One car, no opponent. Pick a task to watch the bot of {SOLO_TASK_BOT} do it live in your browser.
-            </p>
-            <div className="task-list">
-              {SOLO_TASKS.map((t) => (
-                <button key={t.id} className="league-row task-row" onClick={() => onStartTask(t.id)}>
-                  <Play size={13} />
-                  <span className="task-copy">
-                    <span className="league-name">{t.name}</span>
-                    <span className="task-about">{t.about}</span>
-                  </span>
-                  <span className="num league-elo">{t.score}</span>
-                </button>
-              ))}
-            </div>
-            <p className="league-note">
-              Scores are from the real test, one attempt each. The live runs use other courses and drills, except in
-              Aerial control.
-            </p>
-            <button className="btn pill-outline" onClick={() => setView("gauntlet")} disabled={runnable.length === 0}>
-              <Target size={13} /> Run the Aerial control drills with another bot
-            </button>
           </>
         )}
 
         {view === "gauntlet" && (
           <>
             <div className="menu-subhead">
-              <button className="btn pill-outline" onClick={() => setView("tasks")}>
+              <button className="btn pill-outline" onClick={() => setView("home")}>
                 <ArrowLeft size={13} /> Back
               </button>
               <span className="menu-subhead-title">Aerial control</span>
+              {close}
             </div>
 
             <div className="menu-form">
@@ -350,28 +370,20 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
               </p>
 
               <div className="form-field">
-                <label className="form-label">Bot to Test</label>
-                <select
-                  className="form-select"
-                  value={effectiveGauntlet}
-                  onChange={(e) => setGauntletBot(e.target.value)}
-                >
-                  {runnable.map((b) => (
-                    <option key={b.bot_id} value={b.bot_id}>
-                      [{tierTag(b)}] {b.bot_id}
-                    </option>
-                  ))}
-                </select>
+                <label className="form-label" htmlFor="drill-bot">
+                  Bot
+                </label>
+                <BotSelect id="drill-bot" bots={runnable} value={effectiveGauntlet} onChange={setGauntletBot} />
               </div>
 
               <div className="form-field">
-                <label className="form-label">Starting Category</label>
+                <label className="form-label">Start with</label>
                 <div className="gauntlet-cat-grid">
                   {[
-                    { label: "Open-Net (#1)", idx: 0 },
-                    { label: "Moving (#6)", idx: 5 },
-                    { label: "Saves (#11)", idx: 10 },
-                    { label: "Aerials (#16)", idx: 15 },
+                    { label: "Open goals", idx: 0 },
+                    { label: "Moving balls", idx: 5 },
+                    { label: "Saves", idx: 10 },
+                    { label: "Aerials", idx: 15 },
                   ].map((c) => (
                     <button
                       key={c.idx}
