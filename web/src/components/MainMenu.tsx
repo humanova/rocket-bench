@@ -10,6 +10,7 @@ import {
 } from "lucide-react";
 import { BotCatalogItem, League, LeaguePair, PhysicsProfile } from "../types";
 import { botName } from "../names";
+import type { MenuView } from "../navigation";
 import { SOLO_TASK_BOT, SOLO_TASKS, SoloTaskId } from "../soloTasks";
 import { LeagueBoard } from "./LeagueBoard";
 import aerialControlIcon from "../icons/aerial-control.svg";
@@ -25,6 +26,8 @@ interface MainMenuProps {
   /** The open tab: a league id, or SOLO_TAB. */
   tab: string;
   entrantId: string | null;
+  view: MenuView;
+  onOpenView: (view: MenuView) => void;
   onOpenTab: (tab: string, entrantId: string | null) => void;
   onWatchPair: (pair: LeaguePair) => void;
   assetUrl: (p: string) => string;
@@ -57,8 +60,6 @@ const TASK_ICONS: Record<SoloTaskId, string> = {
 
 const REPO_URL = "https://github.com/humanova/rocket-bench";
 
-type MenuView = "home" | "matchup" | "gauntlet";
-
 const byLlm = (b: BotCatalogItem) => b.bot_id.startsWith("gemini-") || b.bot_id.startsWith("claude-");
 
 const BotSelect: React.FC<{
@@ -89,6 +90,8 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
   leagues,
   tab,
   entrantId,
+  view,
+  onOpenView,
   onOpenTab,
   onWatchPair,
   assetUrl,
@@ -104,7 +107,6 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
   const defaultBlue = runnable[0]?.bot_id ?? "pro-air-striker";
   const defaultOrange = runnable[1]?.bot_id ?? runnable[0]?.bot_id ?? "pro-grand-tactician";
 
-  const [view, setView] = useState<MenuView>("home");
   const [blueBot, setBlueBot] = useState<string | null>(null);
   const [orangeBot, setOrangeBot] = useState<string | null>(null);
   const [teamSize, setTeamSize] = useState<number>(3);
@@ -232,12 +234,12 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
               )}
               <div className="menu-more">
                 {league?.id === "soccer" && (
-                  <button className="btn pill-outline" onClick={() => setView("matchup")} disabled={runnable.length === 0}>
+                  <button className="btn pill-outline" onClick={() => onOpenView("matchup")} disabled={runnable.length === 0}>
                     <Swords size={13} /> Set up a match
                   </button>
                 )}
                 {solo && (
-                  <button className="btn pill-outline" onClick={() => setView("gauntlet")} disabled={runnable.length === 0}>
+                  <button className="btn pill-outline" onClick={() => onOpenView("gauntlet")} disabled={runnable.length === 0}>
                     <Target size={13} /> Try another bot
                   </button>
                 )}
@@ -262,7 +264,7 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
         {view === "matchup" && (
           <>
             <div className="menu-subhead">
-              <button className="btn pill-outline" onClick={() => setView("home")}>
+              <button className="btn pill-outline" onClick={() => onOpenView("home")}>
                 <ArrowLeft size={13} /> Back
               </button>
               <span className="menu-subhead-title">Set up a match</span>
@@ -369,7 +371,7 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
         {view === "gauntlet" && (
           <>
             <div className="menu-subhead">
-              <button className="btn pill-outline" onClick={() => setView("home")}>
+              <button className="btn pill-outline" onClick={() => onOpenView("home")}>
                 <ArrowLeft size={13} /> Back
               </button>
               <span className="menu-subhead-title">Aerial control</span>

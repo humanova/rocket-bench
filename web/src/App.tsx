@@ -40,6 +40,10 @@ import {
 import { readable } from "./names";
 import { driverNames, teamName } from "./squad";
 import { SOLO_TASKS, SoloTaskId } from "./soloTasks";
+import { MenuView, Run, SHOWCASE, useNavigation } from "./navigation";
+
+/** Tells two runs of the same thing apart. */
+const newRunId = () => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;
 
 /** Files under web/public, wherever the site is hosted. */
 function assetUrl(p: string): string {
@@ -244,7 +248,16 @@ export const App: React.FC = () => {
   const [muted, setMuted] = useState(false);
   const [audioReady, setAudioReady] = useState(false);
 
-  const [showMainMenu, setShowMainMenu] = useState(!cinema.enabled);
+  const nav = useNavigation(!cinema.enabled);
+  const navRef = useRef(nav);
+  navRef.current = nav;
+  const { place } = nav;
+  const showMainMenu = place.menu;
+  const showReplays = place.replays;
+  /** What is on the field now, also while the menu covers it. */
+  const runRef = useRef<Run>(SHOWCASE);
+  const loadingRef = useRef(0); // Number of the last run asked for: a replay that loads too late is dropped
+  const filesRef = useRef(new Map<string, ReplayFile>());
   const [wasmReady, setWasmReady] = useState(false);
   const [simError, setSimError] = useState<string | null>(null);
   const [sourceMode, setSourceMode] = useState<"browser" | "replay">(
@@ -279,11 +292,6 @@ export const App: React.FC = () => {
   const bannerRef = useRef<{ text: string; team?: Team } | null>(null);
   const bannerTimerRef = useRef<number | null>(null);
 
-  const [showReplays, setShowReplays] = useState(false);
-  const [menuPage, setMenuPage] = useState<{ tab: string; entrant: string | null }>({
-    tab: "soccer",
-    entrant: null,
-  });
   const [catalog, setCatalog] = useState<BotCatalogItem[]>([]);
   const [leagues, setLeagues] = useState<League[]>([]);
   const [recordings, setRecordings] = useState<Recording[]>([]);
@@ -594,7 +602,11 @@ export const App: React.FC = () => {
           } satisfies WorkerCommand);
           return;
         }
-        worker.postMessage({ cmd: "start_showcase" } satisfies WorkerCommand);
+        const { menu, run } = navRef.current.now();
+        // After a reload in another match, that one starts instead, see below
+        if (menu || !run || run.id === SHOWCASE.id) {
+          worker.postMessage({ cmd: "start_showcase" } satisfies WorkerCommand);
+        }
       } else if (msg.type === "error") {
         setSimError(msg.message);
       } else if (msg.type === "match_start") {
@@ -729,9 +741,9 @@ export const App: React.FC = () => {
           timelineInputRef.current.value = String(idx);
         }
         syncFrameToHud(f0);
-        soundRef.current?.processFrame(f0, playing);
+        soundRef.current?.processFrame(f0, playing && !showMainMenuRef.current);
 
-        if (playing && f0.tick > lastEventTick && f0.tick - lastEventTick <= 4) {
+        if (playing && !showMainMenuRef.current && f0.tick > lastEventTick && f0.tick - lastEventTick <= 4) {
           for (const e of replay.events) {
             if (e.tick > lastEventTick && e.tick <= f0.tick) {
               soundRef.current?.playEvent(e.kind, e.team);
@@ -764,79 +776,11 @@ export const App: React.FC = () => {
     };
   }, [sourceMode, replay, playing, speed, showBanner, syncFrameToHud]);
 
-  const startShowcase = useCallback(() => {
-    setSourceMode("browser");
-    setSimMode("showcase");
-    setGauntletState(null);
-    setPlaying(true);
-    setShowMainMenu(false);
-    setShowReplays(false);
-    // If we were in replay or gauntlet, spin up showcase; if already showcasing behind menu, keep playing smoothly!
-    if (sourceModeRef.current !== "browser" || simMode !== "showcase") {
-      postWorker({ cmd: "start_showcase" });
-    }
-  }, [postWorker, simMode]);
-
-  const startCustomMatch = useCallback(
-    (
-      blueBotId: string,
-      orangeBotId: string,
-      teamSize: number,
-      durationSecs: number,
-      physicsProfile: PhysicsProfile
-    ) => {
-      setSourceMode("browser");
-      setSimMode("custom");
-      setGauntletState(null);
-      setPlaying(true);
-      setShowMainMenu(false);
-      setShowReplays(false);
-      postWorker({
-        cmd: "start_match",
-        blueBotId,
-        orangeBotId,
-        teamSize,
-        durationSecs,
-        physicsProfile,
-      });
-    },
-    [postWorker]
-  );
-
-  const startLiveGauntlet = useCallback(
-    (botId: string, startIndex = 0) => {
-      setSourceMode("browser");
-      setSimMode("gauntlet");
-      setPlaying(true);
-      setShowMainMenu(false);
-      setShowReplays(false);
-      setCameraMode("auto");
-      postWorker({ cmd: "start_gauntlet", botId, startIndex });
-    },
-    [postWorker]
-  );
-
-  const startSoloTask = useCallback(
-    (task: SoloTaskId) => {
-      const flight = SOLO_TASKS.find((t) => t.id === task)?.run.kind === "courier";
-      setSourceMode("browser");
-      setSimMode(flight ? "flight" : "gauntlet");
-      setGauntletState(null);
-      setPlaying(true);
-      setShowMainMenu(false);
-      setShowReplays(false);
-      setCameraMode("auto");
-      postWorker({ cmd: "start_task", task });
-    },
-    [postWorker]
-  );
-
   const loadReplay = useCallback(
     (rep: ReplayFile, startFrameIdx = 0) => {
       postWorker({ cmd: "stop" });
       setSourceMode("replay");
       setGauntletState(null);
-      setShowMainMenu(false);
       setReplay(rep);
       setHeader(rep.header);
       headerRef.current = rep.header;
@@ -865,35 +809,113 @@ export const App: React.FC = () => {
           recorderRef.current?.start();
         }
       }
-      setShowReplays(false);
     },
     [applySpeed, cinema, postWorker, syncFrameToHud]
   );
 
-  const loadReplayFromStaticOrServer = useCallback(
-    async (fileName: string, startFrameIdx = 0) => {
-      try {
-        let res = await fetch(assetUrl(`/replays/${encodeURIComponent(fileName)}`));
-        if (res.ok) {
-          const buf = await res.arrayBuffer();
-          loadReplay(await parseReplayBytes(buf), startFrameIdx);
-          return;
+  const fetchReplay = useCallback(async (fileName: string): Promise<ReplayFile> => {
+    let res = await fetch(assetUrl(`/replays/${encodeURIComponent(fileName)}`));
+    if (res.ok) return parseReplayBytes(await res.arrayBuffer());
+    res = await fetch(`/api/replays/${encodeURIComponent(fileName)}`);
+    if (!res.ok) throw new Error(String(res.status));
+    return (await res.json()) as ReplayFile;
+  }, []);
+
+  /** Puts a run on the field and says how that went. A run is dropped if something else is asked for meanwhile. */
+  const play = useCallback(
+    async (run: Run, onStart?: () => void): Promise<"started" | "dropped" | "failed"> => {
+      const turn = ++loadingRef.current;
+      if ("live" in run) {
+        const { live } = run;
+        const task = live.cmd === "start_task" ? SOLO_TASKS.find((t) => t.id === live.task) : undefined;
+        setSourceMode("browser");
+        setSimMode(
+          live.cmd === "start_showcase"
+            ? "showcase"
+            : live.cmd === "start_match"
+              ? "custom"
+              : task?.run.kind === "courier"
+                ? "flight"
+                : "gauntlet"
+        );
+        setGauntletState(null);
+        setPlaying(true);
+        if (task || live.cmd === "start_gauntlet") setCameraMode("auto");
+        postWorker(live);
+      } else {
+        try {
+          const rep = "replay" in run ? await fetchReplay(run.replay) : filesRef.current.get(run.id);
+          if (turn !== loadingRef.current) return "dropped";
+          if (!rep) throw new Error("The file is gone");
+          loadReplay(rep);
+        } catch {
+          if (turn !== loadingRef.current) return "dropped";
+          showBanner("Could not load replay");
+          return "failed";
         }
-        res = await fetch(`/api/replays/${encodeURIComponent(fileName)}`);
-        if (!res.ok) return;
-        loadReplay((await res.json()) as ReplayFile, startFrameIdx);
+      }
+      runRef.current = run;
+      onStart?.();
+      return "started";
+    },
+    [fetchReplay, loadReplay, postWorker, showBanner]
+  );
+
+  const start = useCallback(
+    (run: Run) => void play(run, () => navRef.current.open({ menu: false, replays: false, run })),
+    [play]
+  );
+
+  const startCustomMatch = useCallback(
+    (blueBotId: string, orangeBotId: string, teamSize: number, durationSecs: number, physicsProfile: PhysicsProfile) =>
+      start({
+        id: newRunId(),
+        live: { cmd: "start_match", blueBotId, orangeBotId, teamSize, durationSecs, physicsProfile },
+      }),
+    [start]
+  );
+  const startLiveGauntlet = useCallback(
+    (botId: string, startIndex = 0) => start({ id: newRunId(), live: { cmd: "start_gauntlet", botId, startIndex } }),
+    [start]
+  );
+  const startSoloTask = useCallback(
+    (task: SoloTaskId) => start({ id: newRunId(), live: { cmd: "start_task", task } }),
+    [start]
+  );
+  const startReplay = useCallback((file: string) => start({ id: newRunId(), replay: file }), [start]);
+  const openFile = useCallback(
+    async (file: File) => {
+      try {
+        const run: Run = { id: newRunId(), file: true };
+        filesRef.current.set(run.id, await parseReplayBytes(await file.arrayBuffer()));
+        start(run);
       } catch {
-        showBanner("Could not load replay");
+        showBanner("Invalid .rsim replay");
       }
     },
-    [loadReplay, showBanner]
+    [showBanner, start]
   );
+  /** From a replay to the live match, in the same step: Back then leads to the menu and not to the replay. */
+  const goLive = useCallback(() => void play(SHOWCASE, () => navRef.current.swap({ run: SHOWCASE })), [play]);
+
+  // Back, Forward and a reload can lead to a match that is not on the field
+  useEffect(() => {
+    if (cinema.enabled) return;
+    loadingRef.current++;
+    const { menu, run } = place;
+    if (!wasmReady || menu || !run || run.id === runRef.current.id) return;
+    void play(run).then((result) => {
+      if (result === "failed") goLive();
+    });
+  }, [cinema, goLive, place, play, wasmReady]);
 
   // Auto-launch requested cinema replay clip directly on mount
   useEffect(() => {
     if (!cinema.enabled || !cinema.replay) return;
-    void loadReplayFromStaticOrServer(cinema.replay, cinema.startTick);
-  }, [cinema, loadReplayFromStaticOrServer]);
+    fetchReplay(cinema.replay)
+      .then((rep) => loadReplay(rep, cinema.startTick))
+      .catch(() => showBanner("Could not load replay"));
+  }, [cinema, fetchReplay, loadReplay, showBanner]);
 
   const seekToFrame = useCallback(
     (targetIdx: number) => {
@@ -912,6 +934,14 @@ export const App: React.FC = () => {
     [replay, syncFrameToHud]
   );
 
+  const openReplays = useCallback(() => navRef.current.open({ replays: true }), []);
+  const closeReplays = useCallback(() => navRef.current.back(), []);
+  const openMenu = useCallback(() => navRef.current.toMenu(), []);
+  const closeMenu = useCallback(() => navRef.current.open({ menu: false, replays: false, run: runRef.current }), []);
+  const openView = useCallback((view: MenuView) => navRef.current.open({ view }), []);
+  const openTab = useCallback((tab: string, entrant: string | null) => navRef.current.openTab(tab, entrant), []);
+  const watchPair = useCallback((pair: LeaguePair) => startReplay(pair.replay), [startReplay]);
+
   // Keyboard shortcuts
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -922,11 +952,10 @@ export const App: React.FC = () => {
         return;
       }
       if (e.code === "Escape") {
-        if (showReplays) {
-          setShowReplays(false);
-        } else {
-          setShowMainMenu((v) => !v);
-        }
+        if (cinema.enabled) return;
+        if (showReplays) nav.back();
+        else if (showMainMenu) closeMenu();
+        else nav.toMenu();
         return;
       }
       if (showMainMenu) return;
@@ -947,27 +976,14 @@ export const App: React.FC = () => {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [showReplays, showMainMenu, toggleSound, stepSpeed]);
+  }, [cinema, nav, closeMenu, showReplays, showMainMenu, toggleSound, stepSpeed]);
 
   const onDrop = async (e: React.DragEvent) => {
     e.preventDefault();
     setDraggingFile(false);
     const file = e.dataTransfer.files[0];
-    if (!file) return;
-    try {
-      loadReplay(await parseReplayBytes(await file.arrayBuffer()));
-    } catch {
-      showBanner("Invalid .rsim replay");
-    }
+    if (file) await openFile(file);
   };
-
-  const openReplays = useCallback(() => setShowReplays(true), []);
-  const openTab = useCallback((tab: string, entrant: string | null) => setMenuPage({ tab, entrant }), []);
-  const closeMenu = useCallback(() => setShowMainMenu(false), []);
-  const watchPair = useCallback(
-    (pair: LeaguePair) => void loadReplayFromStaticOrServer(pair.replay),
-    [loadReplayFromStaticOrServer]
-  );
 
   const keyEvents = useMemo(() => {
     if (!replay) return [];
@@ -1051,12 +1067,8 @@ export const App: React.FC = () => {
         style={{ display: "none" }}
         onChange={async (e) => {
           const file = e.target.files?.[0];
-          if (!file) return;
-          try {
-            loadReplay(await parseReplayBytes(await file.arrayBuffer()));
-          } catch {
-            showBanner("Invalid replay file");
-          }
+          e.target.value = ""; // The same file can be opened again
+          if (file) await openFile(file);
         }}
       />
 
@@ -1066,8 +1078,10 @@ export const App: React.FC = () => {
           catalog={catalog}
           wasmReady={wasmReady}
           leagues={leagues}
-          tab={menuPage.tab}
-          entrantId={menuPage.entrant}
+          tab={place.tab}
+          entrantId={place.entrant}
+          view={place.view}
+          onOpenView={openView}
           onOpenTab={openTab}
           onWatchPair={watchPair}
           assetUrl={assetUrl}
@@ -1119,7 +1133,7 @@ export const App: React.FC = () => {
                   <button
                     className="sb-live-tag"
                     style={{ cursor: "pointer", color: "var(--blue)" }}
-                    onClick={startShowcase}
+                    onClick={goLive}
                     title="Return to live browser simulation"
                   >
                     <Radio size={9} /> LIVE
@@ -1293,7 +1307,7 @@ export const App: React.FC = () => {
             <div className="surface control-dock">
               <button
                 className="btn pill-outline"
-                onClick={() => setShowMainMenu(true)}
+                onClick={openMenu}
                 title="Open the menu (Esc)"
                 aria-label="Menu"
               >
@@ -1381,7 +1395,7 @@ export const App: React.FC = () => {
               <button
                 className={`btn ${showReplays ? "active" : ""}`}
                 aria-label="Replays"
-                onClick={() => setShowReplays((v) => !v)}
+                onClick={openReplays}
               >
                 <Film size={13} /> <span className="dock-text">Replays</span>
               </button>
@@ -1392,7 +1406,7 @@ export const App: React.FC = () => {
 
       {/* CLEAN SLIDE-OVER DRAWER */}
       {showReplays && (
-        <div className="drawer-backdrop" onClick={() => setShowReplays(false)}>
+        <div className="drawer-backdrop" onClick={closeReplays}>
           <div className="drawer" onClick={(e) => e.stopPropagation()}>
             <div className="drawer-header">
               <span className="drawer-title">Replays</span>
@@ -1415,7 +1429,7 @@ export const App: React.FC = () => {
                 <button
                   className="btn"
                   aria-label="Close"
-                  onClick={() => setShowReplays(false)}
+                  onClick={closeReplays}
                 >
                   <X size={15} />
                 </button>
@@ -1446,7 +1460,7 @@ export const App: React.FC = () => {
             <section className="replay-group">
               <h2>Challenges and tests</h2>
               {recordings.map((r) => (
-                <button key={r.file} className="replay-item solo" onClick={() => loadReplayFromStaticOrServer(r.file)}>
+                <button key={r.file} className="replay-item solo" onClick={() => startReplay(r.file)}>
                   <span>{r.title}</span>
                   <span className="replay-detail">{r.detail}</span>
                 </button>
