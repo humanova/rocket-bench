@@ -716,13 +716,19 @@ body,
 
 .menu-brand {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-columns: minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 5px;
 }
 
 .menu-brand .menu-tagline {
   grid-column: 1 / -1;
+}
+
+.menu-repo {
+  margin-block: -6px;
+  padding: 6px;
+  justify-content: center;
 }
 
 .menu-close {
@@ -1574,6 +1580,11 @@ button.league-row:hover {
     display: none;
   }
 
+  /* Without the close button, the icon itself lines up with the buttons below */
+  .menu-home .menu-repo {
+    margin-right: -10px;
+  }
+
   .league-row.task-row {
     padding-block: 5px;
   }
@@ -1624,6 +1635,7 @@ button.league-row:hover {
     min-height: 40px;
   }
 
+  .menu-repo,
   .control-dock > .btn,
   .gauntlet-hud-nav .btn {
     min-width: 40px;
