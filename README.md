@@ -11,7 +11,7 @@
 
 <img src="docs/media/squad-3v3.gif" alt="A 3v3 rocket soccer match: three blue cars keep the ball in the air in front of the orange goal and score" width="800" />
 
-*All three `claude-opus-5-6` cars touch the ball in the air, then score against `gemini-4-neon`.*
+*All three Claude Opus 5.6 cars touch the ball in the air, then score against Gemini 4 Neon.*
 
 </div>
 
@@ -21,7 +21,7 @@ There are two games: 3v3 soccer, where teammates can't talk to each other, and 1
 ## Results
 
 <div align="center">
-<img src="docs/media/leagues.svg" alt="Elo in both leagues. Soccer: claude-opus-5-6 2232, claude-opus-5-5 1297, gemini-4-neon 1257, aerial script 1100, striker script 1043. Volleyball: claude-opus-5-6 1728, gemini-4-neon 1407, claude-opus-5-5 1304, and three RL bots at 1718, 1550 and 1417" width="880" />
+<img src="docs/media/leagues.svg" alt="Elo in both leagues. Soccer: Claude Opus 5.6 2232, Claude Opus 5.5 1297, Gemini 4 Neon 1257, aerial script 1100, striker script 1043. Volleyball: Claude Opus 5.6 1728, Gemini 4 Neon 1407, Claude Opus 5.5 1304, and three RL bots at 1718, 1550 and 1417" width="880" />
 </div>
 
 `claude-opus-5-6` is the best LLM in both games. Second place is too close to call.
@@ -52,7 +52,7 @@ Everything runs as a [Harbor](https://harborframework.com) task. The solo scores
 <img src="docs/media/sky-courier-small.gif" alt="A rocket car balances a ball in mid-air and carries it through floating beacons" width="49%" />
 <img src="docs/media/crossed-wires-small.gif" alt="A flying rocket car balances a ball, tumbles when its controls get rewired, and recovers" width="49%" />
 
-*`claude-opus-5-6` in Sky courier (left) and Crossed wires (right). All five solo tasks run live on the [site](https://humanova.space/rocket-bench/).*
+*Claude Opus 5.6 in Sky courier (left) and Crossed wires (right). All five solo tasks run live on the [site](https://humanova.space/rocket-bench/).*
 
 </div>
 

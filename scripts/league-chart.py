@@ -7,11 +7,18 @@ Reads web/public/results/leagues.json, so run scripts/export-leagues.py first af
 """
 import json
 import pathlib
+import re
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 WIDTH, PANEL, ROW, TOP = 1120, 560, 42, 92
 LABEL, RIGHT = 170, 80  # Space for the names on the left and the Elo on the right of a panel.
 SANS = '-apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif'
+
+
+def readable(name: str) -> str:
+    """claude-opus-5-6 -> Claude Opus 5.6, as in web/src/names.ts."""
+    name = re.sub(r"^claude-([a-z]+)-(\d+)-(\d+)$", lambda m: f"Claude {m[1].capitalize()} {m[2]}.{m[3]}", name)
+    return re.sub(r"^gemini-(\d+)-neon$", r"Gemini \1 Neon", name)
 
 
 def panel(league: dict, left: int, rows: int) -> list[str]:
@@ -33,7 +40,7 @@ def panel(league: dict, left: int, rows: int) -> list[str]:
     for i, e in enumerate(entrants):
         y = TOP + ROW * i + ROW / 2
         kind = "anchor" if e["anchor"] else "model"
-        out.append(f'<text x="{x0 - 16}" y="{y + 4.5}" text-anchor="end" class="{kind}">{e["name"]}</text>')
+        out.append(f'<text x="{x0 - 16}" y="{y + 4.5}" text-anchor="end" class="{kind}">{readable(e["name"])}</text>')
         if not e["anchor"]:
             ends = [x(b["elo"]) for b in e["bots"]]
             out.append(f'<line x1="{min(ends):.1f}" y1="{y}" x2="{max(ends):.1f}" y2="{y}" class="range"/>')
@@ -48,7 +55,7 @@ def main() -> None:
     height = TOP + rows * ROW + 72
     foot = height - 22
     summary = "; ".join(
-        f'{league["name"]}: ' + ", ".join(f'{e["name"]} {e["elo"]}' for e in sorted(league["entrants"], key=lambda e: -e["elo"]))
+        f'{league["name"]}: ' + ", ".join(f'{readable(e["name"])} {e["elo"]}' for e in sorted(league["entrants"], key=lambda e: -e["elo"]))
         for league in leagues
     )
     body = [line for i, league in enumerate(leagues) for line in panel(league, i * PANEL, rows)]
