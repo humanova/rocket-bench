@@ -38,6 +38,7 @@ import {
   Team,
 } from "./types";
 import { driverNames, teamName } from "./squad";
+import { SOLO_TASKS, SoloTaskId } from "./soloTasks";
 
 /** Files under web/public, wherever the site is hosted. */
 function assetUrl(p: string): string {
@@ -90,8 +91,12 @@ function matchPhysics(header: ReplayHeader | null): PhysicsProfile {
 }
 
 const DEFAULT_SPEED = 2;
-/** Rallies last a few seconds, too short to follow at double speed. */
-const defaultSpeed = (header: ReplayHeader) => (header.mode === "volley" ? 1 : DEFAULT_SPEED);
+/** A single car flying through beacons: it has a count, but no opponent. */
+const isFlight = (header: ReplayHeader | null) => header?.mode === "courier" || header?.mode === "crossed_wires";
+const modeName = (header: ReplayHeader | null) =>
+  header?.mode === "courier" ? "Sky courier" : header?.mode === "crossed_wires" ? "Crossed wires" : header?.mode === "Gauntlet" ? "Drills" : (header?.mode ?? "3v3");
+/** Rallies last a few seconds, too short to follow at double speed. Balancing a ball looks frantic at it. */
+const defaultSpeed = (header: ReplayHeader) => (header.mode === "volley" || isFlight(header) ? 1 : DEFAULT_SPEED);
 const SPEED_OPTIONS = [0.25, 0.5, 0.75, 1, 1.5, 2, 4] as const;
 
 const NEXT_MANUAL_CAM: Record<CameraMode, Exclude<CameraMode, "auto">> = {
@@ -244,7 +249,7 @@ export const App: React.FC = () => {
   const [sourceMode, setSourceMode] = useState<"browser" | "replay">(
     cinema.enabled && cinema.replay ? "replay" : "browser"
   );
-  const [simMode, setSimMode] = useState<"showcase" | "custom" | "gauntlet">(
+  const [simMode, setSimMode] = useState<"showcase" | "custom" | "gauntlet" | "flight">(
     cinema.enabled && cinema.gauntlet ? "gauntlet" : "showcase"
   );
 
@@ -455,17 +460,18 @@ export const App: React.FC = () => {
     engine.setPlaybackSpeed(DEFAULT_SPEED);
     soundRef.current = engine;
 
-    const unlockOnce = () => {
-      if (engine.unlock()) {
-        setAudioReady(true);
-      }
+    engine.onReadyChange = setAudioReady;
+    const unlock = (e: Event) => {
+      // The sound button decides for itself, else its own tap would start the sound and then mute it
+      if (!(e.target as Element | null)?.closest?.(".sound-btn")) engine.unlock();
     };
-    window.addEventListener("pointerdown", unlockOnce, { passive: true });
-    window.addEventListener("keydown", unlockOnce, { passive: true });
+    // Touch screens only allow sound once the finger lifts
+    const gestures = ["pointerdown", "pointerup", "keydown"] as const;
+    for (const g of gestures) window.addEventListener(g, unlock, { passive: true });
 
     return () => {
-      window.removeEventListener("pointerdown", unlockOnce);
-      window.removeEventListener("keydown", unlockOnce);
+      for (const g of gestures) window.removeEventListener(g, unlock);
+      engine.onReadyChange = null;
       engine.dispose();
       soundRef.current = null;
     };
@@ -476,7 +482,6 @@ export const App: React.FC = () => {
     if (!engine) return;
     if (!engine.isUnlocked()) {
       engine.unlock();
-      setAudioReady(true);
       if (muted) {
         engine.setMuted(false);
         setMuted(false);
@@ -802,6 +807,21 @@ export const App: React.FC = () => {
     [postWorker]
   );
 
+  const startSoloTask = useCallback(
+    (task: SoloTaskId) => {
+      const flight = SOLO_TASKS.find((t) => t.id === task)?.run.kind === "courier";
+      setSourceMode("browser");
+      setSimMode(flight ? "flight" : "gauntlet");
+      setGauntletState(null);
+      setPlaying(true);
+      setShowMainMenu(false);
+      setShowReplays(false);
+      setCameraMode("auto");
+      postWorker({ cmd: "start_task", task });
+    },
+    [postWorker]
+  );
+
   const loadReplay = useCallback(
     (rep: ReplayFile, startFrameIdx = 0) => {
       postWorker({ cmd: "stop" });
@@ -948,6 +968,7 @@ export const App: React.FC = () => {
   }, [replay]);
 
   const physics = matchPhysics(header);
+  const flight = isFlight(header);
   const activeDrill = gauntletState ? gauntletState.results[gauntletState.currentIndex] : null;
   const gauntletPassed = gauntletState
     ? gauntletState.results.filter((r) => r.status === "pass").length
@@ -1040,6 +1061,7 @@ export const App: React.FC = () => {
           onWatchShowcase={startShowcase}
           onStartCustomMatch={startCustomMatch}
           onStartGauntlet={startLiveGauntlet}
+          onStartTask={startSoloTask}
           onOpenReplays={openReplays}
         />
       )}
@@ -1048,7 +1070,7 @@ export const App: React.FC = () => {
         <div className="hud-layer">
           {/* TOP: RAZOR-CLEAN SCOREBUG ONLY */}
           <div className="top-center">
-            <div className="surface scorebug">
+            <div className={`surface scorebug ${flight ? "solo" : ""}`}>
               <div className="sb-team blue">
                 <div className="sb-name-row">
                   <span className="swatch blue" />
@@ -1067,13 +1089,16 @@ export const App: React.FC = () => {
                   ))}
                 </div>
               </div>
-              <div className="sb-score blue">{hud.scoreBlue}</div>
+              <div className="sb-score blue">
+                {hud.scoreBlue}
+                {flight && <span className="sb-unit">{hud.scoreBlue === 1 ? "beacon" : "beacons"}</span>}
+              </div>
               <div className="sb-clock">
                 <span className={`sb-time ${hud.isOvertime ? "ot" : ""}`}>{hud.clockText}</span>
                 {sourceMode === "browser" ? (
                   <span className={`sb-live-tag ${wasmReady ? "live" : ""} ${PHYSICS_BADGE[physics].tint}`}>
                     {wasmReady && <span className="sb-live-dot" />}
-                    {wasmReady ? `WASM · ${header?.mode ?? "3v3"}${PHYSICS_BADGE[physics].suffix}` : "LOAD"}
+                    {wasmReady ? `WASM · ${modeName(header)}${PHYSICS_BADGE[physics].suffix}` : "LOAD"}
                   </span>
                 ) : (
                   <button
@@ -1086,8 +1111,8 @@ export const App: React.FC = () => {
                   </button>
                 )}
               </div>
-              <div className="sb-score orange">{hud.scoreOrange}</div>
-              <div className="sb-team orange">
+              {!flight && <div className="sb-score orange">{hud.scoreOrange}</div>}
+              {!flight && <div className="sb-team orange">
                 <div className="sb-name-row">
                   <span className="sb-name">{teamName(header, "orange")}</span>
                   <span className="swatch orange" />
@@ -1104,7 +1129,7 @@ export const App: React.FC = () => {
                     </div>
                   ))}
                 </div>
-              </div>
+              </div>}
             </div>
 
             {simError && <div className="event-banner orange">WASM Error: {simError}</div>}
@@ -1142,7 +1167,7 @@ export const App: React.FC = () => {
                 <div className="gauntlet-hud-top">
                   <span className="gauntlet-cat-pill">{formatCategory(activeDrill.category)}</span>
                   <span className="gauntlet-drill-name">
-                    #{activeDrill.index + 1}/20 · {activeDrill.label}
+                    #{activeDrill.index + 1}/{gauntletState.results.length} · {activeDrill.label}
                   </span>
                   <span className="gauntlet-hud-score">
                     {gauntletPassed}/{gauntletCompleted || 0} PASS
@@ -1154,7 +1179,9 @@ export const App: React.FC = () => {
                       onClick={() =>
                         postWorker({
                           cmd: "gauntlet_jump",
-                          index: (gauntletState.currentIndex + 19) % 20,
+                          index:
+                            (gauntletState.currentIndex + gauntletState.results.length - 1) %
+                            gauntletState.results.length,
                         })
                       }
                       title="Previous drill"
@@ -1167,7 +1194,7 @@ export const App: React.FC = () => {
                       onClick={() =>
                         postWorker({
                           cmd: "gauntlet_jump",
-                          index: (gauntletState.currentIndex + 1) % 20,
+                          index: (gauntletState.currentIndex + 1) % gauntletState.results.length,
                         })
                       }
                       title="Next drill"
@@ -1253,8 +1280,9 @@ export const App: React.FC = () => {
                 className="btn pill-outline"
                 onClick={() => setShowMainMenu(true)}
                 title="Home and league tables (Esc)"
+                aria-label="Home"
               >
-                <Home size={13} /> Home
+                <Home size={13} /> <span className="dock-text">Home</span>
               </button>
 
               <div className="dock-divider" />
@@ -1299,7 +1327,7 @@ export const App: React.FC = () => {
               <div className="dock-divider" />
 
               <button
-                className={`btn ${planMode !== "off" ? "active" : "pill-outline"}`}
+                className={`btn dock-plans ${planMode !== "off" ? "active" : "pill-outline"}`}
                 onClick={() => setPlanMode((m) => NEXT_PLAN_MODE[m])}
                 title="Cycle plan visibility: Auto Director / Always On / Off (P)"
               >
@@ -1325,7 +1353,7 @@ export const App: React.FC = () => {
               </button>
 
               <button
-                className={`btn ${!muted && audioReady ? "active" : "pill-outline"}`}
+                className={`btn sound-btn ${!muted && audioReady ? "active" : "pill-outline"}`}
                 onClick={toggleSound}
                 title={muted ? "Unmute sound (M)" : audioReady ? "Mute sound (M)" : "Enable sound"}
                 aria-label={muted ? "Unmute sound" : "Mute sound"}
@@ -1337,9 +1365,10 @@ export const App: React.FC = () => {
 
               <button
                 className={`btn ${showReplays ? "active" : ""}`}
+                aria-label="Replays"
                 onClick={() => setShowReplays((v) => !v)}
               >
-                <Film size={13} /> Replays
+                <Film size={13} /> <span className="dock-text">Replays</span>
               </button>
             </div>
           </div>

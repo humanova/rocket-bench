@@ -48,6 +48,14 @@ Everything runs as a [Harbor](https://harborframework.com) task. The solo scores
 | [Lunar drift](harbor/tasks/rule-discovery-lunar-drift/README.md) | measure an unknown gravity, then play in it | 15/16 |
 | [Crosswind](harbor/tasks/rule-discovery-crosswind/README.md) | measure a hidden wind, then play in it | 14/16 |
 
+<div align="center">
+<img src="docs/media/sky-courier-small.gif" alt="A rocket car balances a ball in mid-air and carries it through floating beacons" width="49%" />
+<img src="docs/media/crossed-wires-small.gif" alt="A flying rocket car balances a ball, tumbles when its controls get rewired, and recovers" width="49%" />
+
+*`claude-opus-5-6` in Sky courier (left) and Crossed wires (right). All five solo tasks run live on the [site](https://humanova.space/rocket-bench/).*
+
+</div>
+
 ## Try it
 
 Run the [viewer](https://humanova.space/rocket-bench/) on your own machine:

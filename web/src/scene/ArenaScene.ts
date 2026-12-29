@@ -2539,7 +2539,10 @@ export class ArenaScene {
       item.carX = sx;
       item.carY = sy;
       item.tagX = THREE.MathUtils.clamp(sx + dirX * offX, padX, Math.max(padX, w - padX));
-      item.tagY = THREE.MathUtils.clamp(sy + offY + liftY, 82, Math.max(82, h - 104));
+      // The narrow layout has a two-row scoreboard and a two-row dock
+      const top = w <= 640 ? 116 : 82;
+      const bottom = w <= 640 ? 140 : 104;
+      item.tagY = THREE.MathUtils.clamp(sy + offY + liftY, top, Math.max(top, h - bottom));
       item.visible = selected && !car.is_demoed && opacity > 0.08;
       item.opacity = opacity;
       item.role = vis.lastIntent?.role ?? "idle";
@@ -2861,7 +2864,9 @@ export class ArenaScene {
       const w = 0.7 * this.fork.visibility;
       dist = Math.max(dist, this.autoFitDistance(this.fork.actualEnd, w, focus, dir, tanH, tanV));
     }
-    dist = THREE.MathUtils.clamp(dist + 8, 41, 66);
+    // An upright phone sees a narrow slice of the field, so it may pull back further
+    const upright = THREE.MathUtils.clamp(0.95 / this.camera.aspect, 1, 1.6);
+    dist = THREE.MathUtils.clamp(dist + 8, 41 * upright, 66 * upright);
     this.autoDist += (dist - this.autoDist) * (1 - Math.exp(-1.5 * dt));
 
     const camTarget = this.tmpVec3.set(focus.x, focus.y, focus.z * 0.94);
@@ -2942,7 +2947,28 @@ export class ArenaScene {
       }
     };
 
-    dom.addEventListener("pointerdown", handoffToFree);
+    // A mouse press takes over at once. A finger has to drag or pinch, so a stray tap keeps the Auto camera.
+    const touches = new Map<number, PointerEvent>();
+    const takeOver = () => {
+      const held = [...touches.values()];
+      touches.clear();
+      handoffToFree();
+      // OrbitControls was off when the fingers landed; replay them so this same gesture moves the camera
+      for (const e of held) dom.dispatchEvent(new PointerEvent("pointerdown", e));
+    };
+    dom.addEventListener("pointerdown", (e) => {
+      if (this.cameraMode === "free") return;
+      if (e.pointerType !== "touch") return handoffToFree();
+      touches.set(e.pointerId, e);
+      if (touches.size > 1) takeOver();
+    });
+    dom.addEventListener("pointermove", (e) => {
+      const start = touches.get(e.pointerId);
+      if (start && Math.hypot(e.clientX - start.clientX, e.clientY - start.clientY) > 10) takeOver();
+    });
+    for (const type of ["pointerup", "pointercancel"] as const) {
+      dom.addEventListener(type, (e) => touches.delete(e.pointerId));
+    }
     dom.addEventListener("wheel", handoffToFree, { passive: true });
     window.addEventListener("keydown", this.onKeyDown);
     window.addEventListener("keyup", this.onKeyUp);

@@ -1,7 +1,9 @@
 /// <reference lib="webworker" />
 
 import { ARENA_DIMS, encodeCmfBullet, generateArenaMesh } from "./arenaMesh";
-import { GAUNTLET_DRILLS, GauntletDrillSpec } from "./gauntletDrills";
+import { COURIER_SECS, CourierRun } from "./courier";
+import { GAUNTLET_DRILLS, GauntletDrillSpec, PRACTICE_DRILLS } from "./gauntletDrills";
+import { SOLO_TASK_BOT, SOLO_TASKS, soloTaskBundle, SoloTask, SoloTaskId } from "../soloTasks";
 import type {
   BotIntent,
   CarControls,
@@ -62,6 +64,7 @@ interface WasmRocketSim {
     handbrake: number
   ): void;
   _rs_arena_step(arenaPtr: number, ticks: number): void;
+  _rs_arena_bend_boost(arenaPtr: number, carId: number, forward: number, right: number, up: number): void;
   _rs_arena_is_ball_scored(arenaPtr: number): number;
   _rs_arena_get_static_pads(arenaPtr: number, outBufPtr: number): number;
   _rs_arena_read_state(arenaPtr: number, outBufPtr: number): number;
@@ -92,6 +95,7 @@ export type WorkerCommand =
       physicsProfile?: PhysicsProfile;
     }
   | { cmd: "start_gauntlet"; botId: string; startIndex?: number; physicsProfile?: PhysicsProfile }
+  | { cmd: "start_task"; task: SoloTaskId; seed?: number }
   | { cmd: "gauntlet_jump"; index: number }
   | { cmd: "set_speed"; speed: number }
   | { cmd: "set_paused"; paused: boolean }
@@ -209,13 +213,13 @@ async function ensureWasmReady(): Promise<WasmRocketSim> {
   if (wasmInitPromise) return wasmInitPromise;
 
   wasmInitPromise = (async () => {
-    const jsUrl = `${originUrl}/wasm/rocketsim.js`;
+    const jsUrl = `${originUrl}/wasm/rocketsim.js?v=${__WASM_VERSION__}`;
     const modFactory = (await import(/* @vite-ignore */ jsUrl)).default as (
       opts?: Record<string, unknown>
     ) => Promise<WasmRocketSim>;
 
     const inst = await modFactory({
-      locateFile: (p: string) => `${originUrl}/wasm/${p}`,
+      locateFile: (p: string) => `${originUrl}/wasm/${p}?v=${__WASM_VERSION__}`,
     });
 
     // Initialize RocketSim from our in-memory `.cmf` mesh, procedurally generated from published dimensions
@@ -249,6 +253,7 @@ if (originUrl && originUrl.startsWith("http")) {
   void ensureWasmReady().catch(() => {});
 }
 
+/** `botId` is a bot of the catalog, or the path of a bundle for bots that only play one task. */
 async function fetchBotFactory(botId: string): Promise<() => BotInstance> {
   const cached = factoryCache.get(botId);
   if (cached) return cached;
@@ -257,13 +262,11 @@ async function fetchBotFactory(botId: string): Promise<() => BotInstance> {
   if (inflight) return inflight;
 
   const p = (async () => {
-    const meta = catalogMap.get(botId);
-    if (!meta || !meta.bundle_url) {
+    const bundle = botId.startsWith("/") ? botId : catalogMap.get(botId)?.bundle_url;
+    if (!bundle) {
       throw new Error(`Bot "${botId}" is not available as a browser bundle`);
     }
-    const url = meta.bundle_url.startsWith("http")
-      ? meta.bundle_url
-      : `${originUrl}${meta.bundle_url}`;
+    const url = bundle.startsWith("http") ? bundle : `${originUrl}${bundle}`;
     const res = await fetch(url);
     if (!res.ok) {
       throw new Error(`Failed to fetch bot bundle ${url} (HTTP ${res.status})`);
@@ -846,18 +849,140 @@ async function runBrowserMatch(
   }
 }
 
-/**
- * Run all 20 Solo Calibration Gauntlet drills LIVE in 3D inside the browser!
- */
-async function runBrowserGauntlet(
-  token: number,
-  botId: string,
-  startIndex = 0,
-  physicsProfile: PhysicsProfile = "standard"
-): Promise<void> {
+/** World 3 of the WASM bridge: standard physics with boost that never runs out. */
+const COURIER_WORLD = 3;
+
+/** Fly Sky courier or Crossed wires, one random course after the other. Same loop as crates/sim/src/episode.rs. */
+async function runBrowserCourier(token: number, task: SoloTask, broken: boolean, firstSeed: number): Promise<void> {
+  const [rs, botFactory] = await Promise.all([ensureWasmReady(), fetchBotFactory(soloTaskBundle(task.id))]);
+
+  for (let seed = firstSeed; token === runToken; seed++) {
+    const arenaPtr = rs._rs_arena_create(PHYSICS_HZ);
+    try {
+      rs._rs_arena_set_physics_profile(arenaPtr, COURIER_WORLD);
+      const run = new CourierRun(seed, broken);
+      const { car, carVel, yaw, ball, ballVel } = run.course;
+      const carId = rs._rs_arena_add_car(arenaPtr, 0);
+      rs._rs_arena_set_car_state(arenaPtr, carId, ...car, ...carVel, yaw, 0, 0, 100);
+      rs._rs_arena_set_ball_state(arenaPtr, ...ball, ...ballVel);
+      const bot = botFactory();
+      bot.reset?.({ match_id: "browser-courier", team: "blue", car_id: carId, bot_hz: BOT_HZ, mode: "drill", seed: 0 });
+
+      const staticPads = readStaticPads(rs, arenaPtr);
+      const header: ReplayHeader = {
+        version: 1,
+        match_id: `${task.id}-${seed}`,
+        created_at: new Date().toISOString(),
+        mode: broken ? "crossed_wires" : "courier",
+        tick_rate_hz: BOT_HZ,
+        duration_secs: COURIER_SECS,
+        seed,
+        blue_bot: SOLO_TASK_BOT,
+        orange_bot: "-",
+        final_score_blue: 0,
+        final_score_orange: 0,
+        physics_profile: "custom",
+        pads: staticPads,
+      };
+      post({ type: "match_start", header, spectators: 1 });
+
+      const maxTicks = COURIER_SECS * BOT_HZ;
+      let command = sanitizeControls();
+      let ended = "Flew to the end";
+      let nextTickAt = performance.now();
+      for (let tick = 0; tick <= maxTicks && token === runToken; tick++) {
+        const st = readArenaState(rs, arenaPtr, staticPads);
+        const me = st.cars[0];
+        // What was asked for, which is not always what the car did
+        me.controls = command;
+
+        const now = run.check(tick * DT, st.ballPos, me.pos);
+        if (now.broke) post({ type: "gauntlet_banner", text: "WIRES CROSSED", passed: false });
+        if (now.ended) ended = now.ended;
+        const over = Boolean(now.ended) || tick === maxTicks;
+
+        let intent: BotIntent | undefined;
+        if (!over) {
+          const [next, after] = run.beacons;
+          command = sanitizeControls();
+          try {
+            const out = bot.step({
+              tick,
+              time_remaining: (maxTicks - tick) * DT,
+              is_overtime: false,
+              is_kickoff_pause: false,
+              score_blue: 0,
+              score_orange: 0,
+              my_car_id: carId,
+              my_team: "blue",
+              ball: { pos: st.ballPos, vel: st.ballVel, ang_vel: st.ballAngVel },
+              cars: st.cars,
+              pads: st.pads,
+              beacons: [[...next], [...after]],
+            });
+            command = sanitizeControls(out?.controls);
+            intent = sanitizeIntent(out?.intent);
+          } catch {
+            // A bot that throws lets go of the controls, as in the verifier
+          }
+          const c = run.faults?.send(command) ?? command;
+          rs._rs_arena_set_car_controls(
+            arenaPtr, carId, c.throttle, c.steer, c.pitch, c.yaw, c.roll,
+            c.jump ? 1 : 0, c.boost ? 1 : 0, c.handbrake ? 1 : 0
+          );
+        }
+
+        const frame: ReplayFrame = {
+          tick,
+          time_remaining: (maxTicks - tick) * DT,
+          is_overtime: false,
+          score_blue: run.visits,
+          score_orange: 0,
+          ball_pos: st.ballPos,
+          ball_vel: st.ballVel,
+          ball_ang_vel: st.ballAngVel,
+          cars: [{ ...me, controls: command, intent }],
+          pad_active_mask: 0,
+          markers: run.markers,
+        };
+        post({ type: "frame", frame, spectators: 1 });
+        if (over) break;
+
+        if (run.faults) {
+          for (let i = 0; i < TICKS_PER_STEP; i++) {
+            rs._rs_arena_step(arenaPtr, 1);
+            rs._rs_arena_bend_boost(arenaPtr, carId, ...run.faults.damage.thruster);
+          }
+        } else {
+          rs._rs_arena_step(arenaPtr, TICKS_PER_STEP);
+        }
+        nextTickAt = await waitPaced(nextTickAt, token);
+      }
+      if (token !== runToken) return;
+      post({ type: "gauntlet_banner", text: `${ended} · ${run.visits} beacons`, passed: ended === "Flew to the end" });
+      await sleep(2500);
+    } finally {
+      rs._rs_arena_destroy(arenaPtr);
+    }
+  }
+}
+
+/** A set of drills and who runs it. */
+interface DrillSession {
+  /** Shown as the driver. */
+  botId: string;
+  /** What `fetchBotFactory` loads. */
+  bundle: string;
+  drills: GauntletDrillSpec[];
+  physics: PhysicsProfile;
+}
+
+/** Run a set of pass/fail drills live, by default the 20 drills of the Aerial control task. */
+async function runBrowserGauntlet(token: number, session: DrillSession, startIndex = 0): Promise<void> {
+  const { botId, bundle, drills, physics: physicsProfile } = session;
   const [rs, botFactory] = await Promise.all([
     ensureWasmReady(),
-    fetchBotFactory(botId),
+    fetchBotFactory(bundle),
   ]);
   if (token !== runToken) return;
 
@@ -869,7 +994,7 @@ async function runBrowserGauntlet(
     label: string;
     status: "pending" | "running" | "pass" | "fail";
     detail?: string;
-  }> = GAUNTLET_DRILLS.map((d, i) => ({
+  }> = drills.map((d, i) => ({
     index: i,
     category: d.category,
     name: d.name,
@@ -877,10 +1002,10 @@ async function runBrowserGauntlet(
     status: "pending",
   }));
 
-  let idx = Math.max(0, Math.min(GAUNTLET_DRILLS.length - 1, startIndex));
+  let idx = Math.max(0, Math.min(drills.length - 1, startIndex));
 
-  while (token === runToken && idx < GAUNTLET_DRILLS.length) {
-    const drill: GauntletDrillSpec = GAUNTLET_DRILLS[idx];
+  while (token === runToken && idx < drills.length) {
+    const drill = drills[idx];
     results[idx].status = "running";
     results[idx].detail = undefined;
 
@@ -1133,13 +1258,12 @@ async function runBrowserGauntlet(
     // Loop back from drill 0 after brief summary pause
     await sleep(2200);
     if (token === runToken) {
-      void runBrowserGauntlet(token, botId, 0);
+      void runBrowserGauntlet(token, session);
     }
   }
 }
 
-let activeGauntletBotId = "pro-air-striker";
-let activeGauntletProfile: PhysicsProfile = "standard";
+let drillSession: DrillSession | null = null;
 
 self.onmessage = async (ev: MessageEvent<WorkerCommand>) => {
   const msg = ev.data;
@@ -1172,13 +1296,35 @@ self.onmessage = async (ev: MessageEvent<WorkerCommand>) => {
     } else if (msg.cmd === "start_gauntlet") {
       runToken++;
       paused = false;
-      activeGauntletBotId = msg.botId;
-      activeGauntletProfile = msg.physicsProfile ?? "standard";
-      void runBrowserGauntlet(runToken, msg.botId, msg.startIndex ?? 0, activeGauntletProfile);
-    } else if (msg.cmd === "gauntlet_jump") {
+      drillSession = {
+        botId: msg.botId,
+        bundle: msg.botId,
+        drills: GAUNTLET_DRILLS,
+        physics: msg.physicsProfile ?? "standard",
+      };
+      await runBrowserGauntlet(runToken, drillSession, msg.startIndex);
+    } else if (msg.cmd === "start_task") {
+      const task = SOLO_TASKS.find((t) => t.id === msg.task);
+      if (!task) throw new Error(`Unknown task "${msg.task}"`);
       runToken++;
       paused = false;
-      void runBrowserGauntlet(runToken, activeGauntletBotId, msg.index, activeGauntletProfile);
+      if (task.run.kind === "courier") {
+        const seed = msg.seed ?? Math.floor(Math.random() * 1e6);
+        await runBrowserCourier(runToken, task, task.run.broken, seed);
+      } else {
+        drillSession = {
+          botId: SOLO_TASK_BOT,
+          bundle: soloTaskBundle(task.id),
+          drills: task.run.set === "gauntlet" ? GAUNTLET_DRILLS : PRACTICE_DRILLS,
+          physics: task.run.physics,
+        };
+        await runBrowserGauntlet(runToken, drillSession);
+      }
+    } else if (msg.cmd === "gauntlet_jump") {
+      if (!drillSession) return;
+      runToken++;
+      paused = false;
+      await runBrowserGauntlet(runToken, drillSession, msg.index);
     } else if (msg.cmd === "set_speed") {
       simSpeed = Math.max(0.25, Math.min(4, msg.speed));
     } else if (msg.cmd === "set_paused") {

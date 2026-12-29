@@ -52,6 +52,9 @@ void rs_arena_set_physics_profile(void* ptr, int profile_id) {
         cfg.ballWorldRestitution = 0.52f;
         cfg.boostAccelGround = 1320.f;
         cfg.boostAccelAir = 1260.f;
+    } else if (profile_id == 3) {
+        // Sky courier and crossed wires (matches courier_world in crates/sim/src/courier.rs)
+        cfg.boostUsedPerSecond = 0.f;
     }
     arena->SetMutatorConfig(cfg);
 }
@@ -141,6 +144,22 @@ EMSCRIPTEN_KEEPALIVE
 void rs_arena_step(void* ptr, int ticks) {
     if (!ptr) return;
     static_cast<Arena*>(ptr)->Step(ticks);
+}
+
+// The engine always boosts along `forward`; add what a bent thruster changes about that. Call after
+// every single tick. Same as bend_boost in crates/sim/src/episode.rs.
+EMSCRIPTEN_KEEPALIVE
+void rs_arena_bend_boost(void* ptr, uint32_t car_id, float forward, float right, float up) {
+    if (!ptr) return;
+    auto* arena = static_cast<Arena*>(ptr);
+    Car* car = arena->GetCar(car_id);
+    if (!car) return;
+    CarState cs = car->GetState();
+    if (!cs.isBoosting || cs.isDemoed) return;
+    const float dv = arena->GetMutatorConfig().boostAccelAir / arena->GetTickRate();
+    const RotMat& m = cs.rotMat;
+    cs.vel += m.forward * ((forward - 1.f) * dv) + m.right * (right * dv) + m.up * (up * dv);
+    car->SetState(cs);
 }
 
 EMSCRIPTEN_KEEPALIVE

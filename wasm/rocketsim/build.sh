@@ -82,7 +82,7 @@ em++ -O3 -flto -msimd128 "${OBJ_FILES[@]}" \
   -sFILESYSTEM=0 \
   -sMALLOC=emmalloc \
   -sASSERTIONS=0 \
-  -sEXPORTED_FUNCTIONS=_malloc,_free,_rs_init_from_cmf,_rs_arena_create,_rs_arena_set_physics_profile,_rs_arena_destroy,_rs_arena_add_car,_rs_arena_reset_kickoff,_rs_arena_set_ball_state,_rs_arena_set_car_state,_rs_arena_set_car_controls,_rs_arena_step,_rs_arena_is_ball_scored,_rs_arena_get_static_pads,_rs_arena_read_state \
+  -sEXPORTED_FUNCTIONS=_malloc,_free,_rs_init_from_cmf,_rs_arena_create,_rs_arena_set_physics_profile,_rs_arena_destroy,_rs_arena_add_car,_rs_arena_reset_kickoff,_rs_arena_set_ball_state,_rs_arena_set_car_state,_rs_arena_set_car_controls,_rs_arena_step,_rs_arena_bend_boost,_rs_arena_is_ball_scored,_rs_arena_get_static_pads,_rs_arena_read_state \
   -sEXPORTED_RUNTIME_METHODS=HEAPU8,HEAPF32 \
   -o "$OUT_DIR/rocketsim.js"
 

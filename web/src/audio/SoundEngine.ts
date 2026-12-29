@@ -24,7 +24,6 @@ export class SoundEngine {
   private boostHumGain: GainNode | null = null;
 
   private muted = false;
-  private unlocked = false;
   private playbackSpeed = 1;
   private lastHitAt = 0;
   private lastJumpAt = 0;
@@ -41,8 +40,11 @@ export class SoundEngine {
   }
 
   public isUnlocked(): boolean {
-    return this.unlocked;
+    return this.ctx?.state === "running";
   }
+
+  /** Called when sound really starts or stops: phones do that a moment after the tap, or on a phone call. */
+  public onReadyChange: ((ready: boolean) => void) | null = null;
 
   public setPlaybackSpeed(speed: number): void {
     this.playbackSpeed = Math.max(0.25, Math.min(4, speed));
@@ -68,6 +70,7 @@ export class SoundEngine {
         (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       if (!AudioCtx) return false;
       this.ctx = new AudioCtx();
+      this.ctx.onstatechange = () => this.onReadyChange?.(this.isUnlocked());
 
       // Master bus chain: dry+wet -> warm 3.1 kHz tilt low-pass -> gentle compressor -> masterGain -> out
       this.dryBus = this.ctx.createGain();
@@ -105,11 +108,10 @@ export class SoundEngine {
       this.initBoostBed();
     }
 
-    if (this.ctx.state === "suspended") {
+    if (this.ctx.state !== "running") {
       this.ctx.resume().catch(() => {});
     }
-    this.unlocked = this.ctx.state === "running";
-    return this.unlocked;
+    return this.isUnlocked();
   }
 
   private connectOutput(node: AudioNode, sendReverb = 0.35): void {

@@ -10,6 +10,7 @@ import {
   Target,
 } from "lucide-react";
 import { BotCatalogItem, League, LeaguePair, PhysicsProfile } from "../types";
+import { SOLO_TASK_BOT, SOLO_TASKS, SoloTaskId } from "../soloTasks";
 import { LeagueBoard } from "./LeagueBoard";
 
 interface MainMenuProps {
@@ -32,10 +33,11 @@ interface MainMenuProps {
     physicsProfile: PhysicsProfile
   ) => void;
   onStartGauntlet: (botId: string, startIndex: number) => void;
+  onStartTask: (task: SoloTaskId) => void;
   onOpenReplays: () => void;
 }
 
-type MenuView = "home" | "matchup" | "gauntlet";
+type MenuView = "home" | "matchup" | "tasks" | "gauntlet";
 
 function tierTag(b: BotCatalogItem): string {
   if (b.bot_id.startsWith("gemini-") || b.bot_id.startsWith("claude-")) return "LLM";
@@ -58,6 +60,7 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
   onWatchShowcase,
   onStartCustomMatch,
   onStartGauntlet,
+  onStartTask,
   onOpenReplays,
 }) => {
   const runnable = catalog.filter((b) => b.runnable_in_browser);
@@ -145,8 +148,8 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
                 <button className="btn pill-outline" onClick={() => setView("matchup")} disabled={runnable.length === 0}>
                   <Swords size={13} /> Your matchup
                 </button>
-                <button className="btn pill-outline" onClick={() => setView("gauntlet")} disabled={runnable.length === 0}>
-                  <Target size={13} /> Drills
+                <button className="btn pill-outline" onClick={() => setView("tasks")}>
+                  <Target size={13} /> Solo tasks
                 </button>
                 <button className="btn pill-outline" onClick={onOpenReplays}>
                   <Film size={13} /> Replays
@@ -299,19 +302,51 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
           </>
         )}
 
-        {view === "gauntlet" && (
+        {view === "tasks" && (
           <>
             <div className="menu-subhead">
               <button className="btn pill-outline" onClick={() => setView("home")}>
                 <ArrowLeft size={13} /> Back
               </button>
-              <span className="menu-subhead-title">Live Solo Gauntlet</span>
+              <span className="menu-subhead-title">Solo tasks</span>
+            </div>
+            <p className="menu-tagline">
+              One car, no opponent. Pick a task to watch the bot of {SOLO_TASK_BOT} do it live in your browser.
+            </p>
+            <div className="task-list">
+              {SOLO_TASKS.map((t) => (
+                <button key={t.id} className="league-row task-row" onClick={() => onStartTask(t.id)}>
+                  <Play size={13} />
+                  <span className="task-copy">
+                    <span className="league-name">{t.name}</span>
+                    <span className="task-about">{t.about}</span>
+                  </span>
+                  <span className="num league-elo">{t.score}</span>
+                </button>
+              ))}
+            </div>
+            <p className="league-note">
+              Scores are from the real test, one attempt each. The live runs use other courses and drills, except in
+              Aerial control.
+            </p>
+            <button className="btn pill-outline" onClick={() => setView("gauntlet")} disabled={runnable.length === 0}>
+              <Target size={13} /> Run the Aerial control drills with another bot
+            </button>
+          </>
+        )}
+
+        {view === "gauntlet" && (
+          <>
+            <div className="menu-subhead">
+              <button className="btn pill-outline" onClick={() => setView("tasks")}>
+                <ArrowLeft size={13} /> Back
+              </button>
+              <span className="menu-subhead-title">Aerial control</span>
             </div>
 
             <div className="menu-form">
               <p className="menu-tagline" style={{ marginTop: 0 }}>
-                Watch any bot attempt all 20 deterministic physics drills live in 3D — Open-Net,
-                Moving Intercepts, Goalkeeper Saves, and Aerial Intercepts.
+                Watch any bot try the 20 drills: open goals, moving balls, saves and aerials.
               </p>
 
               <div className="form-field">
@@ -354,7 +389,7 @@ export const MainMenu: React.FC<MainMenuProps> = React.memo(({
                 className="btn active-blue menu-launch-btn"
                 onClick={() => onStartGauntlet(effectiveGauntlet, gauntletStart)}
               >
-                <Target size={14} /> Run Live Gauntlet
+                <Target size={14} /> Start the drills
               </button>
             </div>
           </>
