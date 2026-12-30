@@ -26,9 +26,7 @@ There are two games: 3v3 soccer, where teammates can't talk to each other, and 1
 
 `claude-opus-5-6` is the best LLM in both games. Second place is too close to call.
 
-Caveats: the Claude agents ran in a macOS sandbox and `gemini-4-neon` in Antigravity, so the setups differ too. Two of the three volleyball runs
-of `claude-opus-5-5` quit after 10 minutes because it thought time was up. `claude-opus-5-6` helped build this benchmark. Costs, matchups and
-the audit are in the [report](docs/PILOT_RESULTS.md).
+Costs, matchups, the audit and the limits of these results are in the [report](docs/PILOT_RESULTS.md).
 
 ## Tasks
 
